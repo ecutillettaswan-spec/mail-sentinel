@@ -96,6 +96,11 @@ class Sorting(BaseModel):
     rescue_from_junk: list[str] = []
 
 
+class Digest(BaseModel):
+    send_from: str = "icloud"
+    times: list[str] = ["07:30", "17:30"]
+
+
 class Config(BaseModel):
     timezone: str
     process_since: date
@@ -104,6 +109,7 @@ class Config(BaseModel):
     accounts: list[Account]
     alerts: dict
     sorting: Sorting = Sorting()
+    digest: Digest = Digest()
     eval: EvalSettings = EvalSettings()
     personal: Personal = Personal()
 

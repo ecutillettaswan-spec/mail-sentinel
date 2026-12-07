@@ -8,7 +8,7 @@ spec: [CLAUDE.md](CLAUDE.md).
 authentication, bulk signals, applied-college/VIP matching, impersonation warnings),
 accuracy test harness (pull, label, score), two-stage Claude classifier (v3 on 320
 labeled iCloud emails: 0 missed urgent, 1 false urgent, 97% right outcome), Pushover
-alerts, sorting with a dry-run default. Next: digest email (step 7), GitHub Actions (8).
+alerts, sorting with a dry-run default, digest email. Next: GitHub Actions (step 8).
 
 ## How classification works
 
@@ -60,6 +60,8 @@ acknowledge them. Suspicious ones are a normal push ("Possible fake: …").
 .\.venv\Scripts\python -m sentinel run           # DRY RUN: classify new mail, report what it would do
 .\.venv\Scripts\python -m sentinel run --show    # same, plus each email's category + summary (local only)
 .\.venv\Scripts\python -m sentinel run --live    # really alert, tag and sort
+.\.venv\Scripts\python -m sentinel digest        # DRY RUN: how many important emails the digest would list
+.\.venv\Scripts\python -m sentinel digest --live # email yourself the digest (only ever to your own address)
 .\.venv\Scripts\python -m sentinel check   # log in read-only, print counts per folder
 .\.venv\Scripts\python -m sentinel survey --limit 200   # pre-filter recent mail, totals only
 .\.venv\Scripts\python -m pytest -q        # run tests

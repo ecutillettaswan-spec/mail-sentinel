@@ -47,7 +47,11 @@ alerts:
   urgent: [push_emergency]     # add "call" for college decisions if using Twilio
   suspicious: [push]
   important: [digest]
-  digest_times: ["07:30", "17:30"]   # in the timezone above
+
+# Digest of important emails (build step 7), emailed to your own address.
+digest:
+  send_from: icloud            # account whose mail server sends it, to itself
+  times: ["07:30", "17:30"]    # in the timezone above (used by the schedule in step 8)
 
 # Sorting (build step 6). Nothing is ever deleted or marked read. Dry run unless --live.
 sorting:

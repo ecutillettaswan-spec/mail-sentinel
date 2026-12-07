@@ -312,6 +312,69 @@ def cmd_run(cfg: Config, live: bool, limit: int | None, show: bool) -> int:
     return 1 if logins.failures or problems else 0
 
 
+def cmd_digest(cfg: Config, live: bool) -> int:
+    """Email yourself the important emails not yet digested. Dry run unless live."""
+    import os
+
+    from . import digest
+
+    zone = ZoneInfo(cfg.timezone)
+    sender_account = next((a for a in cfg.accounts if a.id == cfg.digest.send_from), None)
+    sender = credentials_for(sender_account) if sender_account else None
+    if sender is None:
+        print(f"digest.send_from ({cfg.digest.send_from}) needs its login in .env.")
+        return 1
+    to = os.environ.get("DIGEST_TO", "").strip() or sender.user
+    try:
+        digest.check_recipient(to, [c.user for a in cfg.accounts if (c := credentials_for(a))])
+    except digest.DigestError as exc:
+        print(exc)
+        return 1
+
+    today = datetime.now(zone).date()
+    items, found = [], {}
+    logins = Logins(cfg)
+    for account, _creds, client in logins:
+        try:
+            info = client.select_folder("INBOX", readonly=True)
+            got = digest.pending_items(client, account, today)
+            items += got
+            found[account.id] = (int(info.get(b"UIDVALIDITY", 0)), [i.uid for i in got])
+            print(f"{account.id:<16} {len(got):>3} important for the digest")
+        except Exception as exc:
+            logins.fail(account, f"error: {describe_error(exc)}")
+
+    if not items:
+        print("Nothing new for the digest, so nothing was sent.")
+        return 1 if logins.failures else 0
+    if not live:
+        print(f"DRY RUN: would email a digest of {len(items)} to your own address. Add --live to send.")
+        return 1 if logins.failures else 0
+
+    try:
+        digest.send(digest.compose(items, sender.user, to, cfg.timezone, datetime.now(zone)),
+                    sender_account.provider, sender.user, sender.password)
+    except digest.DigestError as exc:
+        print(exc)
+        return 1
+    print(f"Digest of {len(items)} sent to your own address.")
+
+    # Tag what was sent, so the next digest doesn't repeat it.
+    for account, _creds, client in Logins(cfg):
+        uidvalidity, uids = found.get(account.id, (0, []))
+        if not uids:
+            continue
+        try:
+            info = client.select_folder("INBOX", readonly=False)
+            if int(info.get(b"UIDVALIDITY", 0)) != uidvalidity:
+                print(f"{account.id}: mailbox changed since reading; not tagging (may repeat)")
+                continue
+            digest.mark_digested(client, account.provider, uids)
+        except Exception as exc:
+            print(f"{account.id}: couldn't tag digested emails ({describe_error(exc)}); they may repeat")
+    return 1 if logins.failures else 0
+
+
 def cmd_alert_test(live: bool) -> int:
     """Send one test push so you can check Pushover is set up."""
     import os
@@ -350,6 +413,9 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--show", action="store_true",
                      help="print each email's category and summary (your computer only)")
 
+    dg = sub.add_parser("digest", help="email yourself the important emails (dry run unless --live)")
+    dg.add_argument("--live", action="store_true", help="actually send it")
+
     at = sub.add_parser("alert-test", help="send one test push to your phone (dry run unless --live)")
     at.add_argument("--live", action="store_true", help="actually send it")
 
@@ -378,6 +444,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_alert_test(args.live)
     if args.command == "run":
         return cmd_run(cfg, args.live, args.limit, args.show)
+    if args.command == "digest":
+        return cmd_digest(cfg, args.live)
     if args.command == "eval":
         if args.eval_command == "pull":
             return cmd_eval_pull(cfg)
