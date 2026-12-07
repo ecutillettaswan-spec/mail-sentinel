@@ -95,6 +95,13 @@ class LabelServer(HTTPServer):
     def labeled_count(self) -> int:
         return sum(labeled_category(row) is not None for row in self.rows.values())
 
+    def refresh_from_disk(self) -> None:
+        """Pick up edits made outside this page (Excel, scripts) so a save can't undo them."""
+        for key, on_disk in load_labels(self.directory).items():
+            if key in self.rows and on_disk != self.rows[key]:
+                self.rows[key].update(on_disk)
+                self.by_key[key].update({f: on_disk[f] for f in ("category", "apple_category", "notes")})
+
 
 class LabelHandler(BaseHTTPRequestHandler):
     server: LabelServer
@@ -185,6 +192,10 @@ class LabelHandler(BaseHTTPRequestHandler):
             updates["notes"] = " ".join(str(data["notes"]).split())[:MAX_NOTE]
 
         with self.server.lock:
+            try:
+                self.server.refresh_from_disk()
+            except PermissionError:
+                pass  # file locked by Excel; the save below reports it
             before = dict(row)
             row.update(updates)
             try:

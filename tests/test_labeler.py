@@ -5,7 +5,7 @@ import threading
 import pytest
 from helpers import make_cfg
 
-from sentinel.evalset import EvalMessage, load_labels, save_messages
+from sentinel.evalset import EvalMessage, load_labels, save_labels, save_messages
 from sentinel.labeler import LabelServer
 
 
@@ -73,6 +73,20 @@ def test_label_saves_to_csv(server, tmp_path):
     assert status == 200 and json.loads(data)["labeled"] == 1
     row = load_labels(tmp_path)[key]
     assert (row["category"], row["apple_category"], row["notes"]) == ("promo", "promotions", "college marketing")
+
+
+def test_save_keeps_edits_made_outside_the_page(server, tmp_path):
+    # Someone edits labels.csv directly (Excel, a script) while the page is open...
+    rows = load_labels(tmp_path)
+    rows["icloud/inbox/7/2"]["category"] = "receipts"
+    save_labels(rows, tmp_path)
+    # ...then labels a different email in the page. The outside edit must survive.
+    assert request(server, "POST", "/api/label", {"key": "icloud/inbox/7/1", "category": "promo"})[0] == 200
+    after = load_labels(tmp_path)
+    assert after["icloud/inbox/7/2"]["category"] == "receipts"
+    assert after["icloud/inbox/7/1"]["category"] == "promo"
+    items = {it["key"]: it for it in json.loads(request(server, "GET", "/api/items")[1])["items"]}
+    assert items["icloud/inbox/7/2"]["category"] == "receipts"
 
 
 def test_label_validation(server):

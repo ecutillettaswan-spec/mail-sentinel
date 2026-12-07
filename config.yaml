@@ -16,7 +16,7 @@ folders: [inbox, junk]
 # Model IDs from Anthropic's docs (checked 2026-12-07).
 models:
   fast: claude-haiku-5-5      # stage 1: classifies every email ($0.10 / $0.50 per 1M tokens)
-  fast_effort: low
+  fast_effort: medium         # low skipped their preferences too often (v2 eval)
   careful: claude-opus-5-5    # stage 2: second look, full body ($4 / $20 per 1M tokens)
   careful_effort: high
   # Stage 2 runs when stage 1 says urgent/important/suspicious or thinks a person wrote
