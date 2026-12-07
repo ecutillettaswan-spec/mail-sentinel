@@ -57,6 +57,15 @@ class Models(BaseModel):
     careful: str = ""
 
 
+class EvalSettings(BaseModel):
+    inbox: dict[str, int] = {}
+    junk: int = 25
+    college_mail_days: int = 365
+    college_mail_max: int = 60
+    flagged_max: int = 50
+    body_chars: int = 8000
+
+
 class Config(BaseModel):
     timezone: str
     process_since: date
@@ -65,6 +74,7 @@ class Config(BaseModel):
     accounts: list[Account]
     alerts: dict
     gmail: dict
+    eval: EvalSettings = EvalSettings()
     personal: Personal = Personal()
 
 

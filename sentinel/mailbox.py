@@ -8,7 +8,7 @@ labels are fetched, never message bodies, so nothing is marked as read.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Iterable
 
 from imapclient import IMAPClient
@@ -75,6 +75,30 @@ def fetch_headers(client: IMAPClient, ids: list[int]) -> dict[int, bytes]:
         for msgid, item in data.items():
             headers[msgid] = item.get(b"BODY[HEADER]", b"")
     return headers
+
+
+@dataclass
+class FetchedMessage:
+    raw: bytes          # the first max_bytes of the message (headers + start of body)
+    size: int           # full size on the server
+    received: datetime | None
+
+
+def fetch_messages(
+    client: IMAPClient, ids: list[int], max_bytes: int = 262_144, batch: int = 50
+) -> dict[int, FetchedMessage]:
+    """Message contents, read-only. BODY.PEEK never marks mail as read, and the partial
+    fetch (<0.max_bytes>) skips big attachments."""
+    items = [f"BODY.PEEK[]<0.{max_bytes}>", "RFC822.SIZE", "INTERNALDATE"]
+    out: dict[int, FetchedMessage] = {}
+    for start in range(0, len(ids), batch):
+        data = client.fetch(ids[start : start + batch], items)
+        for msgid, item in data.items():
+            raw = next((v for k, v in item.items() if k.startswith(b"BODY[")), b"") or b""
+            out[msgid] = FetchedMessage(
+                raw=raw, size=int(item.get(b"RFC822.SIZE", 0)), received=item.get(b"INTERNALDATE")
+            )
+    return out
 
 
 def count_folder(

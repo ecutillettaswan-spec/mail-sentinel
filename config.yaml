@@ -41,3 +41,12 @@ alerts:
 
 gmail:
   archive_categories: [promo, junk]  # everything else stays in the inbox with a label
+
+# Accuracy test set (build step 3). Pulled read-only into eval/data/ (gitignored).
+eval:
+  inbox: {icloud: 200, gmail_personal: 75, gmail_school: 75}  # newest N per account
+  junk: 25               # newest N from Junk, per account
+  college_mail_days: 365 # plus mail from your applied colleges/platforms in this window...
+  college_mail_max: 60   # ...newest N per folder (marketing vs status is the hard case)
+  flagged_max: 50        # plus flagged/starred mail per folder: flag tricky emails to add them
+  body_chars: 8000       # body text kept per email

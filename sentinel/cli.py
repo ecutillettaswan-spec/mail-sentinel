@@ -132,12 +132,91 @@ def cmd_survey(cfg: Config, limit: int) -> int:
     return 1 if logins.failures else 0
 
 
+PULL_ROW = "{:<16} {:<7} {:>7} {:>7} {:>8} {:>8} {:>5}"
+
+
+def cmd_eval_pull(cfg: Config) -> int:
+    """Copy the test set to eval/data/ (read-only on the server). Prints counts only."""
+    from . import evalset
+
+    today = datetime.now(ZoneInfo(cfg.timezone)).date()
+    messages = evalset.load_messages()
+    print("Pulling the test set read-only into eval/data/ (stays on this computer).\n")
+    print(PULL_ROW.format("Account", "Folder", "Picked", "Recent", "College", "Flagged", "New"))
+    logins = Logins(cfg)
+    for account, _creds, client in logins:
+        try:
+            for which, name in _folders(cfg, client, account):
+                new, c = evalset.pull_folder(client, account, which, name, cfg, messages, today)
+                messages.update((m.key, m) for m in new)
+                print(PULL_ROW.format(
+                    account.id, which.title(), c["picked"], c["recent"], c["college"],
+                    c["flagged"], c["new"],
+                ))
+        except Exception as exc:
+            logins.fail(account, f"error: {describe_error(exc)}")
+        evalset.save_messages(messages)  # after each account, so a crash keeps progress
+
+    rows = evalset.merge_labels(messages, evalset.load_labels())
+    try:
+        evalset.save_labels(rows)
+    except PermissionError:
+        print("\nlabels.csv is open in another program (Excel?). Close it and run this again.")
+        return 1
+    labeled = sum(evalset.labeled_category(r) is not None for r in rows.values())
+    print(f"\nTest set: {len(messages)} emails, {labeled} labeled.")
+    print("Next: python -m sentinel eval label")
+    return 1 if logins.failures else 0
+
+
+def cmd_eval_score(cfg: Config, path, name: str | None = None) -> int:
+    from . import evalset, scoring
+
+    name = name or path.stem.removeprefix("predictions-")
+    labels = evalset.load_labels()
+    if not any(evalset.labeled_category(r) for r in labels.values()):
+        print("Nothing labeled yet. Run: python -m sentinel eval label")
+        return 1
+    predictions = scoring.load_predictions(path)
+    providers = {k: m.provider for k, m in evalset.load_messages().items()}
+    result = scoring.score(labels, predictions, providers)
+    print("\n".join(scoring.summary_lines(result, name)))
+    report = scoring.default_paths(name)[1]
+    scoring.write_report(result, name, labels, predictions, report)
+    print(f"\nDetails (names emails; stays on this computer): eval/data/{report.name}")
+    return 1 if result.missed_urgent else 0
+
+
+def cmd_eval_baseline(cfg: Config) -> int:
+    from . import evalset, scoring
+
+    messages = evalset.load_messages()
+    if not messages:
+        print("No test set yet. Run: python -m sentinel eval pull")
+        return 1
+    path = scoring.default_paths("baseline")[0]
+    scoring.write_predictions(scoring.baseline_predictions(messages, cfg), path)
+    return cmd_eval_score(cfg, path, "baseline")
+
+
 def main(argv: list[str] | None = None) -> int:
+    from pathlib import Path
+
     parser = argparse.ArgumentParser(prog="sentinel", description="Mail Sentinel")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("check", help="log in read-only and print mail counts per account")
     survey = sub.add_parser("survey", help="run the header pre-filter on recent mail (counts only)")
     survey.add_argument("--limit", type=int, default=50, help="messages per folder (default 50)")
+
+    ev = sub.add_parser("eval", help="accuracy test set: pull, label, score")
+    ev_sub = ev.add_subparsers(dest="eval_command", required=True)
+    ev_sub.add_parser("pull", help="copy the test set to eval/data/ (read-only)")
+    label = ev_sub.add_parser("label", help="open the labeling page")
+    label.add_argument("--port", type=int, default=8765)
+    label.add_argument("--no-browser", action="store_true", help="don't open a browser tab")
+    ev_sub.add_parser("baseline", help="score the rules-only baseline")
+    sc = ev_sub.add_parser("score", help="score a predictions file against your labels")
+    sc.add_argument("predictions", type=Path, help="JSON lines file of {key, category}")
     args = parser.parse_args(argv)
 
     cfg = load_config()
@@ -145,6 +224,17 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_check(cfg)
     if args.command == "survey":
         return cmd_survey(cfg, args.limit)
+    if args.command == "eval":
+        if args.eval_command == "pull":
+            return cmd_eval_pull(cfg)
+        if args.eval_command == "label":
+            from .labeler import serve
+
+            return serve(cfg, port=args.port, open_browser=not args.no_browser)
+        if args.eval_command == "baseline":
+            return cmd_eval_baseline(cfg)
+        if args.eval_command == "score":
+            return cmd_eval_score(cfg, args.predictions)
     return 2
 
 

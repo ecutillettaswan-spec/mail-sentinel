@@ -3,7 +3,13 @@ from datetime import date
 import pytest
 
 from sentinel.config import Account
-from sentinel.mailbox import count_folder, fetch_headers, is_processed, recent_ids
+from sentinel.mailbox import (
+    count_folder,
+    fetch_headers,
+    fetch_messages,
+    is_processed,
+    recent_ids,
+)
 
 SINCE = date(2026, 12, 1)
 TODAY = date(2026, 12, 6)
@@ -57,6 +63,20 @@ def test_fetch_headers_peeks_in_batches():
     assert [n for n, _ in client.fetched] == [500, 500, 100]
     # PEEK is what keeps the server from marking messages as read.
     assert all(items == ["BODY.PEEK[HEADER]"] for _, items in client.fetched)
+
+
+def test_fetch_messages_peeks_partially():
+    class Fake:
+        items = None
+
+        def fetch(self, ids, items):
+            Fake.items = items
+            return {i: {b"BODY[]<0>": b"From: a@x.example\r\n\r\nhi", b"RFC822.SIZE": 999}
+                    for i in ids}
+
+    out = fetch_messages(Fake(), [1, 2], max_bytes=1000)
+    assert Fake.items[0] == "BODY.PEEK[]<0.1000>"  # PEEK: never marks as read
+    assert out[1].raw.endswith(b"hi") and out[1].size == 999 and out[1].received is None
 
 
 def test_is_processed_by_keyword_or_label():

@@ -4,8 +4,9 @@ Watches three inboxes (iCloud, the priority, plus personal and school Gmail), ha
 judgment, sorts it into folders/labels, and alerts on what truly needs attention. Full
 spec: [CLAUDE.md](CLAUDE.md).
 
-**Status:** build steps 1–2 done: read-only connection, header pre-filter (sender
-authentication, bulk signals, applied-college/VIP matching, impersonation warnings).
+**Status:** build steps 1–3 done: read-only connection, header pre-filter (sender
+authentication, bulk signals, applied-college/VIP matching, impersonation warnings),
+accuracy test harness (pull, label, score).
 
 ## Setup (Windows)
 
@@ -27,6 +28,21 @@ App passwords (not your normal password):
 .\.venv\Scripts\python -m sentinel survey --limit 200   # pre-filter recent mail, totals only
 .\.venv\Scripts\python -m pytest -q        # run tests
 ```
+
+## Accuracy test (before trusting it)
+
+```powershell
+.\.venv\Scripts\python -m sentinel eval pull       # copy recent mail to eval/data/ (read-only)
+.\.venv\Scripts\python -m sentinel eval label      # labeling page: press 1-9 per email
+.\.venv\Scripts\python -m sentinel eval baseline   # score a rules-only baseline
+.\.venv\Scripts\python -m sentinel eval score eval/data/predictions-<name>.jsonl
+```
+
+`eval pull` takes the newest mail per account, Junk, recent mail from your applied
+colleges, and anything you've flagged/starred (flag tricky emails to add them). Sizes
+are in `config.yaml` under `eval`. Everything in `eval/data/` is gitignored. Scores print
+numbers only; the report that names emails is written to `eval/data/report-<name>.md`.
+The key numbers: **missed urgent** (target 0) and **false urgent** (target: very few).
 
 ## Privacy
 
