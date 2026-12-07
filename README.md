@@ -59,8 +59,8 @@ separately from a Claude.ai subscription.)
 ```
 
 `eval classify` needs `ANTHROPIC_API_KEY` in `.env`, costs money (it prints an estimate
-first; a full run on ~470 emails is a few dollars), and resumes where it stopped if
-interrupted. Use `--name` to keep runs apart when comparing prompt changes.
+first; a full run on ~470 emails is roughly $3–10, mostly stage 2), and resumes where it
+stopped if interrupted. Use `--name` to keep runs apart when comparing prompt changes.
 
 `eval pull` takes the newest mail per account, Junk, recent mail from your applied
 colleges, and anything you've flagged/starred (flag tricky emails to add them). Sizes
