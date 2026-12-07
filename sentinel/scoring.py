@@ -20,6 +20,12 @@ from .evalset import EVAL_DIR, EvalMessage, labeled_apple, labeled_category
 from .prefilter import EmailFacts, extract_facts
 
 ALERTS = {"urgent", "suspicious"}  # categories that push to your phone
+# Categories you don't distinguish between (you never look at either folder).
+SAME = [{"promo", "junk"}]
+
+
+def same(a: str, b: str | None) -> bool:
+    return a == b or any(a in group and b in group for group in SAME)
 
 
 @dataclass
@@ -58,6 +64,7 @@ class Score:
     false_urgent: list[str] = field(default_factory=list)
     missed_suspicious: list[str] = field(default_factory=list)
     confusion: Counter = field(default_factory=Counter)      # (truth, predicted) -> n
+    lenient_correct: int = 0     # right category, counting promo and junk as one
     tier_correct: int = 0        # same outcome: alert / digest / file
     tier_confusion: Counter = field(default_factory=Counter)
     apple: AppleComparison = field(default_factory=AppleComparison)
@@ -65,6 +72,10 @@ class Score:
     @property
     def accuracy(self) -> float | None:
         return self.correct / self.scored if self.scored else None
+
+    @property
+    def lenient_accuracy(self) -> float | None:
+        return self.lenient_correct / self.scored if self.scored else None
 
     @property
     def tier_accuracy(self) -> float | None:
@@ -103,6 +114,7 @@ def score(
         truth_tier, predicted_tier = TIER[truth], TIER.get(predicted, "file")
         s.tier_confusion[(truth_tier, predicted_tier)] += 1
         s.tier_correct += truth_tier == predicted_tier
+        s.lenient_correct += same(truth, predicted)
         s.per_category[truth].support += 1
         if predicted in s.per_category:
             s.per_category[predicted].predicted += 1
@@ -139,6 +151,7 @@ def summary_lines(s: Score, name: str) -> list[str]:
         f"Predictions: {name}",
         f"Labeled emails: {s.labeled}  (scored {s.scored}, no prediction {s.missing_predictions})",
         f"Accuracy, exact category: {_pct(s.accuracy)}",
+        f"Accuracy, promo and junk counted as one: {_pct(s.lenient_accuracy)}",
         f"Accuracy, what happens to it (alert / digest / file): {_pct(s.tier_accuracy)}",
         f"Missed urgent: {len(s.missed_urgent)}   (target 0)",
         f"False urgent:  {len(s.false_urgent)}   (target: very few)",

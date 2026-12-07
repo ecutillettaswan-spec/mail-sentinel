@@ -312,13 +312,16 @@ def cmd_run(cfg: Config, live: bool, limit: int | None, show: bool) -> int:
     return 1 if logins.failures or problems else 0
 
 
-def cmd_digest(cfg: Config, live: bool) -> int:
+def cmd_digest(cfg: Config, live: bool, if_due: bool = False) -> int:
     """Email yourself the important emails not yet digested. Dry run unless live."""
     import os
 
     from . import digest
 
     zone = ZoneInfo(cfg.timezone)
+    if if_due and not digest.is_due(datetime.now(zone), cfg.digest.times):
+        print(f"Not digest time yet ({', '.join(cfg.digest.times)} {cfg.timezone}); skipping.")
+        return 0
     sender_account = next((a for a in cfg.accounts if a.id == cfg.digest.send_from), None)
     sender = credentials_for(sender_account) if sender_account else None
     if sender is None:
@@ -415,6 +418,8 @@ def main(argv: list[str] | None = None) -> int:
 
     dg = sub.add_parser("digest", help="email yourself the important emails (dry run unless --live)")
     dg.add_argument("--live", action="store_true", help="actually send it")
+    dg.add_argument("--if-due", action="store_true",
+                    help="only if a digest time (config digest.times) passed in the last hour")
 
     at = sub.add_parser("alert-test", help="send one test push to your phone (dry run unless --live)")
     at.add_argument("--live", action="store_true", help="actually send it")
@@ -445,7 +450,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "run":
         return cmd_run(cfg, args.live, args.limit, args.show)
     if args.command == "digest":
-        return cmd_digest(cfg, args.live)
+        return cmd_digest(cfg, args.live, args.if_due)
     if args.command == "eval":
         if args.eval_command == "pull":
             return cmd_eval_pull(cfg)

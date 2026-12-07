@@ -7,8 +7,10 @@ spec: [CLAUDE.md](CLAUDE.md).
 **Status:** build steps 1–6 built: read-only connection, header pre-filter (sender
 authentication, bulk signals, applied-college/VIP matching, impersonation warnings),
 accuracy test harness (pull, label, score), two-stage Claude classifier (v3 on 320
-labeled iCloud emails: 0 missed urgent, 1 false urgent, 97% right outcome), Pushover
-alerts, sorting with a dry-run default, digest email. Next: GitHub Actions (step 8).
+labeled emails: 21/21 urgent caught, 0 false urgent, 96% right category counting promo
+and junk as one, 97% right outcome), Pushover
+alerts, sorting with a dry-run default, digest email, GitHub Actions schedule (off until
+switched on). Optional next: Twilio call, `--watch` mode (step 9).
 
 ## How classification works
 
@@ -81,6 +83,33 @@ order: alert → tag → move. Nothing is ever deleted or marked read.
 
 If an alert can't be sent, or Claude can't classify an email, that email is left untagged
 and retried on the next run. Folders and rules: `sorting` in `config.yaml`.
+
+## Going live on GitHub Actions
+
+Four workflows live in `.github/workflows/`:
+
+| Workflow | When | What |
+|---|---|---|
+| Mail Sentinel | every 15 min | `run --live` |
+| Digest | 07:30 and 17:30 Chicago time | `digest --live --if-due` |
+| Keep alive | 1st of each month | tiny commit so GitHub keeps the schedule on |
+| Tests | every push | `pytest` (no secrets) |
+
+The first three are **off** until you flip a switch. To go live:
+
+1. Set `process_since` in `config.yaml` to today, so only mail from now on is handled.
+2. Copy your secrets to GitHub (prints names only, never values):
+   ```powershell
+   .\scripts\upload-secrets.ps1
+   ```
+3. Flip the switch:
+   ```powershell
+   gh variable set SENTINEL_LIVE --body true
+   ```
+
+Turn it off any time with `gh variable set SENTINEL_LIVE --body false`. Logs in this
+public repo show counts only. Re-run `upload-secrets.ps1` after changing `.env` or
+`personal.yaml`.
 
 ## Accuracy test (before trusting it)
 

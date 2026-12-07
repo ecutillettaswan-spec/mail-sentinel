@@ -113,6 +113,20 @@ def compose(items: Iterable[DigestItem], sender: str, to: str, tz: str, now: dat
     return msg
 
 
+def is_due(now_local: datetime, times: Iterable[str], window_minutes: int = 60) -> bool:
+    """True if a digest time ("07:30") passed within the last `window_minutes`.
+
+    The schedule fires a little after each digest time in both summer and winter UTC
+    offsets; this check picks the run that matches local time and skips the other.
+    """
+    minutes_now = now_local.hour * 60 + now_local.minute
+    for t in times:
+        hour, minute = (int(x) for x in t.split(":"))
+        if 0 <= (minutes_now - (hour * 60 + minute)) % (24 * 60) < window_minutes:
+            return True
+    return False
+
+
 class DigestError(Exception):
     pass
 

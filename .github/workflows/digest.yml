@@ -1,0 +1,42 @@
+# Twice-daily digest of important mail, emailed to your own address.
+# OFF until the repository variable SENTINEL_LIVE is "true" (see README).
+#
+# Fires at :30 past 12, 13, 22 and 23 UTC. That covers 07:30 and 17:30 in Chicago in both
+# winter (UTC-6) and summer (UTC-5); `--if-due` sends only from the run that matches local
+# time and skips the other. If you change digest.times in config.yaml, change this too.
+name: Digest
+
+on:
+  schedule:
+    - cron: "30 12,13,22,23 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: mail-sentinel-digest
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  digest:
+    if: vars.SENTINEL_LIVE == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Send digest if it's digest time
+        run: python -m sentinel digest --live --if-due
+        env:
+          ICLOUD_USER: ${{ secrets.ICLOUD_USER }}
+          ICLOUD_APP_PASSWORD: ${{ secrets.ICLOUD_APP_PASSWORD }}
+          GMAIL_PERSONAL_USER: ${{ secrets.GMAIL_PERSONAL_USER }}
+          GMAIL_PERSONAL_APP_PASSWORD: ${{ secrets.GMAIL_PERSONAL_APP_PASSWORD }}
+          GMAIL_SCHOOL_USER: ${{ secrets.GMAIL_SCHOOL_USER }}
+          GMAIL_SCHOOL_APP_PASSWORD: ${{ secrets.GMAIL_SCHOOL_APP_PASSWORD }}
+          PERSONAL_CONFIG: ${{ secrets.PERSONAL_CONFIG }}

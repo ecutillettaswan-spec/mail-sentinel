@@ -50,6 +50,12 @@ def test_score_counts():
     assert s.tier_confusion[("alert", "digest")] == 1 and s.tier_confusion[("file", "alert")] == 1
 
 
+def test_promo_and_junk_count_as_one_in_lenient_accuracy():
+    labels = {"a": row("a", "junk"), "b": row("b", "promo"), "c": row("c", "urgent")}
+    s = score(labels, {"a": "promo", "b": "promo", "c": "junk"})
+    assert s.correct == 1 and s.lenient_correct == 2
+
+
 def test_apple_comparison():
     a = score(LABELS, PREDICTIONS, PROVIDERS).apple
     assert a.compared == 4  # u1, u2, p1, p2 (r1 has no prediction, s1 no Apple label)

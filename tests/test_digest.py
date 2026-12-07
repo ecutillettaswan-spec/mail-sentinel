@@ -10,6 +10,7 @@ from sentinel.digest import (
     DigestItem,
     check_recipient,
     compose,
+    is_due,
     mark_digested,
     pending_items,
     send,
@@ -87,6 +88,19 @@ def test_compose_groups_by_account():
     assert text.index("iCloud:") < text.index("Gmail:")
     assert "  - Example State: Aid deadline  (Mon Dec 7, 9:05 AM)" in text  # 15:05 UTC in Chicago
     assert "  - Shop: Security alert" in text
+
+
+@pytest.mark.parametrize("hhmm,due", [
+    ("07:30", True), ("07:55", True), ("08:29", True), ("08:30", False),  # one-hour window
+    ("06:30", False), ("17:31", True), ("12:00", False), ("00:10", False),
+])
+def test_is_due(hhmm, due):
+    hour, minute = map(int, hhmm.split(":"))
+    assert is_due(datetime(2026, 12, 7, hour, minute), ["07:30", "17:30"]) is due
+
+
+def test_is_due_across_midnight():
+    assert is_due(datetime(2026, 12, 8, 0, 10), ["23:45"])
 
 
 def test_only_your_own_address():

@@ -1,0 +1,42 @@
+# Every 15 minutes: classify new mail, alert, tag and sort it.
+# OFF until you set the repository variable SENTINEL_LIVE to "true" (see README).
+# Logs are public in a public repo: the code prints counts only.
+name: Mail Sentinel
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: mail-sentinel
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    if: vars.SENTINEL_LIVE == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Process new mail
+        run: python -m sentinel run --live
+        env:
+          ICLOUD_USER: ${{ secrets.ICLOUD_USER }}
+          ICLOUD_APP_PASSWORD: ${{ secrets.ICLOUD_APP_PASSWORD }}
+          GMAIL_PERSONAL_USER: ${{ secrets.GMAIL_PERSONAL_USER }}
+          GMAIL_PERSONAL_APP_PASSWORD: ${{ secrets.GMAIL_PERSONAL_APP_PASSWORD }}
+          GMAIL_SCHOOL_USER: ${{ secrets.GMAIL_SCHOOL_USER }}
+          GMAIL_SCHOOL_APP_PASSWORD: ${{ secrets.GMAIL_SCHOOL_APP_PASSWORD }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          PUSHOVER_USER_KEY: ${{ secrets.PUSHOVER_USER_KEY }}
+          PUSHOVER_APP_TOKEN: ${{ secrets.PUSHOVER_APP_TOKEN }}
+          PERSONAL_CONFIG: ${{ secrets.PERSONAL_CONFIG }}
