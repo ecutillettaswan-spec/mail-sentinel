@@ -62,6 +62,21 @@ def _status_value(status: dict, key: str) -> int:
     return int(status.get(key.encode(), status.get(key, 0)))
 
 
+def recent_ids(client: IMAPClient, limit: int) -> list[int]:
+    """The newest `limit` messages in the selected folder (UIDs grow with arrival)."""
+    return client.search(["ALL"])[-limit:] if limit > 0 else []
+
+
+def fetch_headers(client: IMAPClient, ids: list[int]) -> dict[int, bytes]:
+    """Raw header bytes per message. BODY.PEEK never sets the \\Seen (read) flag."""
+    headers: dict[int, bytes] = {}
+    for start in range(0, len(ids), FETCH_BATCH):
+        data = client.fetch(ids[start : start + FETCH_BATCH], ["BODY.PEEK[HEADER]"])
+        for msgid, item in data.items():
+            headers[msgid] = item.get(b"BODY[HEADER]", b"")
+    return headers
+
+
 def count_folder(
     client: IMAPClient,
     account: Account,

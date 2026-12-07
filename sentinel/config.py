@@ -37,6 +37,7 @@ class Account(BaseModel):
 class Org(BaseModel):
     name: str
     domains: list[str]
+    aliases: list[str] = []  # short names a sender might use, e.g. "State Tech"
 
 
 class Vip(BaseModel):

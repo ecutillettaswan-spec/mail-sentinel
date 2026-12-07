@@ -3,7 +3,7 @@ from datetime import date
 import pytest
 
 from sentinel.config import Account
-from sentinel.mailbox import count_folder, is_processed
+from sentinel.mailbox import count_folder, fetch_headers, is_processed, recent_ids
 
 SINCE = date(2026, 12, 1)
 TODAY = date(2026, 12, 6)
@@ -34,6 +34,29 @@ class ReadOnlyFakeClient:
         if not self.gmail:
             raise AssertionError("Gmail labels fetched for a non-Gmail account")
         return {1: [], 2: ["AI/Processed"], 3: ["\\Inbox"]}
+
+
+class HeaderFakeClient:
+    def __init__(self):
+        self.fetched = []
+
+    def search(self, criteria):
+        return list(range(1, 1201))
+
+    def fetch(self, ids, items):
+        self.fetched.append((len(ids), items))
+        return {i: {b"BODY[HEADER]": b"From: a@x.example\r\n\r\n"} for i in ids}
+
+
+def test_fetch_headers_peeks_in_batches():
+    client = HeaderFakeClient()
+    ids = recent_ids(client, 1100)
+    assert ids[0] == 101 and len(ids) == 1100  # the newest 1100
+    headers = fetch_headers(client, ids)
+    assert len(headers) == 1100
+    assert [n for n, _ in client.fetched] == [500, 500, 100]
+    # PEEK is what keeps the server from marking messages as read.
+    assert all(items == ["BODY.PEEK[HEADER]"] for _, items in client.fetched)
 
 
 def test_is_processed_by_keyword_or_label():

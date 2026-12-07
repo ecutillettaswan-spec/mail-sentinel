@@ -3,7 +3,8 @@
 # In GitHub Actions, put the contents of your personal.yaml in the PERSONAL_CONFIG secret.
 
 applied_colleges:
-  - {name: Example University, domains: [example.edu]}
+  # aliases: short names a sender might put in the From name (keep them distinctive)
+  - {name: Example University, domains: [example.edu], aliases: [EU Admissions]}
 
 application_platforms:
   - {name: Common App, domains: [commonapp.org]}

@@ -4,7 +4,8 @@ Watches three inboxes (iCloud, the priority, plus personal and school Gmail), ha
 judgment, sorts it into folders/labels, and alerts on what truly needs attention. Full
 spec: [CLAUDE.md](CLAUDE.md).
 
-**Status:** build step 1: read-only connection and mail counts.
+**Status:** build steps 1–2 done: read-only connection, header pre-filter (sender
+authentication, bulk signals, applied-college/VIP matching, impersonation warnings).
 
 ## Setup (Windows)
 
@@ -23,6 +24,7 @@ App passwords (not your normal password):
 
 ```powershell
 .\.venv\Scripts\python -m sentinel check   # log in read-only, print counts per folder
+.\.venv\Scripts\python -m sentinel survey --limit 200   # pre-filter recent mail, totals only
 .\.venv\Scripts\python -m pytest -q        # run tests
 ```
 
