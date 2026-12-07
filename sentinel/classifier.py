@@ -2,7 +2,8 @@
 
 Stage 1: the fast model classifies every email from the facts plus the start of the body.
 Stage 2: the careful model takes a second look with the full body when stage 1 says
-urgent/important/suspicious, or the sender is on your lists, or the pre-filter warned.
+urgent/important/suspicious or thinks a person wrote it, or the sender is on your lists,
+or the pre-filter warned.
 Its answer is final. Then a hard guard: anything urgent whose sender doesn't check out
 becomes suspicious (CLAUDE.md: a fake college or boss is NEVER urgent).
 """
@@ -108,6 +109,8 @@ def escalation_reasons(stage1: Classification | None, facts: EmailFacts) -> list
         reasons.append("stage 1 failed")
     elif stage1.category in ESCALATE:
         reasons.append(f"stage 1 said {stage1.category}")
+    elif stage1.written_by_person:
+        reasons.append("written by a person")  # rare, and where real requests hide
     if facts.sender_match:
         reasons.append(f"sender on {facts.sender_match.kind.replace('_', ' ')} list")
     if facts.warnings:

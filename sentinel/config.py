@@ -11,7 +11,9 @@ import yaml
 from dotenv import load_dotenv
 from pydantic import BaseModel
 
-ROOT = Path(__file__).resolve().parent.parent
+from .categories import CATEGORIES
+
+ROOT =Path(__file__).resolve().parent.parent
 
 PROVIDER_HOSTS = {
     "icloud": "imap.mail.me.com",
@@ -46,10 +48,22 @@ class Vip(BaseModel):
     note: str = ""
 
 
+class Example(BaseModel):
+    """A labeled example from your own mail, for the prompt (few-shot). Keep it short and
+    leave out addresses: describe the sender, the key facts and what the email says."""
+
+    email: str
+    category: Literal[CATEGORIES]  # type: ignore[valid-type]
+    why: str = ""
+
+
 class Personal(BaseModel):
     applied_colleges: list[Org] = []
     application_platforms: list[Org] = []
     vips: list[Vip] = []
+    # Your own rules in plain words; they override the general category definitions.
+    preferences: str = ""
+    examples: list[Example] = []
 
 
 Effort = Literal["low", "medium", "high", "xhigh", "max"]

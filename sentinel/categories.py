@@ -18,6 +18,14 @@ CATEGORY_HELP = {
     "suspicious": "Pretends to be someone it isn't: fake college or boss, phishing",
 }
 
+# What actually happens to an email: pushed to your phone, listed in the digest, or filed.
+TIER = {
+    "urgent": "alert", "suspicious": "alert",
+    "important": "digest",
+    "personal": "file", "school": "file", "work": "file",
+    "receipts": "file", "promo": "file", "junk": "file",
+}
+
 # Apple Mail's on-device categories (not visible over IMAP; labeled by hand, iCloud only).
 APPLE_CATEGORIES = ("primary", "transactions", "updates", "promotions")
 

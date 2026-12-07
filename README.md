@@ -20,7 +20,9 @@ test set and tune the classifier until it passes.
    name claims someone the address isn't, becomes `suspicious`. A fake can't page you.
 
 Bad JSON or a declined request is retried once. Models and effort levels are in
-`config.yaml`; the prompt is in `sentinel/prompt.py`.
+`config.yaml`; the prompt is in `sentinel/prompt.py`. Your own rules (`preferences`) and
+labeled examples from your mail (`examples`) go in `personal.yaml`, which is gitignored,
+and are added to the prompt at runtime.
 
 ## Setup (Windows)
 

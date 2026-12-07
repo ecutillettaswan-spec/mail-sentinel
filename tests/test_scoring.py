@@ -45,6 +45,9 @@ def test_score_counts():
     assert (urgent.support, urgent.predicted, urgent.correct) == (2, 2, 1)
     assert urgent.precision == 0.5 and urgent.recall == 0.5
     assert s.confusion[("urgent", "important")] == 1
+    # outcome tiers: u1 alert=alert, u2 alert->digest, p1 file=file, p2 file->alert, s1 alert->file
+    assert s.tier_correct == 2
+    assert s.tier_confusion[("alert", "digest")] == 1 and s.tier_confusion[("file", "alert")] == 1
 
 
 def test_apple_comparison():

@@ -82,7 +82,7 @@ Application platforms:
 {platforms}
 VIPs:
 {vips}
-
+{preferences}
 ## Output
 - category: one of {categories}
 - written_by_person: true only if a human wrote it to them personally (not a template or \
@@ -110,6 +110,15 @@ school report". -> urgent (application incomplete).
 next week is posted". -> work.
 7. From: their English teacher at their high school. Subject: "Reminder: essay due \
 Friday". -> school.
+{own_examples}"""
+
+PREFERENCES_HEADER = """
+## Their own preferences (these override the general category definitions above; the \
+hard rules still apply)
+"""
+
+OWN_EXAMPLES_HEADER = """
+## Examples from their own mail (they labeled these; follow their judgment)
 """
 
 FACTS_TEMPLATE = """\
@@ -153,11 +162,20 @@ def build_system_prompt(personal: Personal) -> str:
         f"- {v.name}: {', '.join(v.emails)}" + (f" ({v.note})" if v.note else "")
         for v in personal.vips
     ) or "- (none)"
+    own = ""
+    if personal.examples:
+        own = OWN_EXAMPLES_HEADER + "\n".join(
+            f"- {e.email} -> {e.category}" + (f" ({e.why})" if e.why else "")
+            for e in personal.examples
+        ) + "\n"
+    preferences = PREFERENCES_HEADER + personal.preferences.strip() + "\n" if personal.preferences.strip() else ""
     return SYSTEM_TEMPLATE.format(
         colleges=_org_lines(personal.applied_colleges),
         platforms=_org_lines(personal.application_platforms),
         vips=vips,
+        preferences=preferences,
         categories=", ".join(CATEGORIES),
+        own_examples=own,
     )
 
 

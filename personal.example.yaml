@@ -13,3 +13,14 @@ vips:
   - name: Example Boss
     emails: [boss@example.com]
     note: "Personal requests/questions are urgent; automated shift emails are not."
+
+# Your own rules in plain words. They override the prompt's general category definitions.
+preferences: |
+  - Financial aid deadlines from colleges I applied to are important, not urgent.
+  - Order and delivery updates for things I bought are important.
+
+# Short examples from your own mail (describe them; leave out addresses).
+examples:
+  - email: "Applied college, mass email: 'Your application is complete!'"
+    category: important
+    why: confirmation, nothing to do

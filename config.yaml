@@ -19,9 +19,10 @@ models:
   fast_effort: low
   careful: claude-opus-5-5    # stage 2: second look, full body ($4 / $20 per 1M tokens)
   careful_effort: high
-  # Stage 2 runs when stage 1 says urgent/important/suspicious, AND for every email from
-  # an applied college, application platform or VIP, AND whenever the pre-filter has a
-  # warning, so a stage-1 slip can't silently bury the emails that matter most.
+  # Stage 2 runs when stage 1 says urgent/important/suspicious or thinks a person wrote
+  # it, AND for every email from an applied college, application platform or VIP, AND
+  # whenever the pre-filter has a warning, so a stage-1 slip can't silently bury the
+  # emails that matter most.
 
 # Logins come from .env: <ID>_USER and <ID>_APP_PASSWORD, e.g. ICLOUD_USER.
 # iCloud is the main inbox and the priority.

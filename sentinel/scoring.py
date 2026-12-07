@@ -14,7 +14,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .categories import APPLE_BUCKET, BUCKET, CATEGORIES
+from .categories import APPLE_BUCKET, BUCKET, CATEGORIES, TIER
 from .config import Config
 from .evalset import EVAL_DIR, EvalMessage, labeled_apple, labeled_category
 from .prefilter import EmailFacts, extract_facts
@@ -58,11 +58,17 @@ class Score:
     false_urgent: list[str] = field(default_factory=list)
     missed_suspicious: list[str] = field(default_factory=list)
     confusion: Counter = field(default_factory=Counter)      # (truth, predicted) -> n
+    tier_correct: int = 0        # same outcome: alert / digest / file
+    tier_confusion: Counter = field(default_factory=Counter)
     apple: AppleComparison = field(default_factory=AppleComparison)
 
     @property
     def accuracy(self) -> float | None:
         return self.correct / self.scored if self.scored else None
+
+    @property
+    def tier_accuracy(self) -> float | None:
+        return self.tier_correct / self.scored if self.scored else None
 
 
 def load_predictions(path: Path) -> dict[str, str]:
@@ -94,6 +100,9 @@ def score(
             continue
         s.scored += 1
         s.confusion[(truth, predicted)] += 1
+        truth_tier, predicted_tier = TIER[truth], TIER.get(predicted, "file")
+        s.tier_confusion[(truth_tier, predicted_tier)] += 1
+        s.tier_correct += truth_tier == predicted_tier
         s.per_category[truth].support += 1
         if predicted in s.per_category:
             s.per_category[predicted].predicted += 1
@@ -129,7 +138,8 @@ def summary_lines(s: Score, name: str) -> list[str]:
     lines = [
         f"Predictions: {name}",
         f"Labeled emails: {s.labeled}  (scored {s.scored}, no prediction {s.missing_predictions})",
-        f"Accuracy: {_pct(s.accuracy)}",
+        f"Accuracy, exact category: {_pct(s.accuracy)}",
+        f"Accuracy, what happens to it (alert / digest / file): {_pct(s.tier_accuracy)}",
         f"Missed urgent: {len(s.missed_urgent)}   (target 0)",
         f"False urgent:  {len(s.false_urgent)}   (target: very few)",
         f"Missed suspicious: {len(s.missed_suspicious)}",
@@ -141,6 +151,9 @@ def summary_lines(s: Score, name: str) -> list[str]:
             lines.append(
                 f"{cat:<11} {c.support:>7} {c.predicted:>9} {_pct(c.precision):>9} {_pct(c.recall):>7}"
             )
+    lines += ["", "Outcome mix-ups (labeled → predicted):"]
+    mixups = [(t, p, n) for (t, p), n in s.tier_confusion.most_common() if t != p]
+    lines += [f"  {t} → {p}: {n}" for t, p, n in mixups] or ["  none"]
     a = s.apple
     if a.compared:
         lines += [
