@@ -1,0 +1,91 @@
+"""Read-only IMAP access: connect, find folders, count mail.
+
+Nothing in this module changes a mailbox. Folders are opened with EXAMINE
+(readonly=True), so the server itself refuses flag changes, and only FLAGS and Gmail
+labels are fetched, never message bodies, so nothing is marked as read.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date, timedelta
+from typing import Iterable
+
+from imapclient import IMAPClient
+from imapclient.imapclient import JUNK
+
+from .config import Account, Credentials
+
+PROCESSED_KEYWORD = "$AISorted"   # IMAP keyword on processed mail (iCloud)
+PROCESSED_LABEL = "AI/Processed"  # Gmail label on processed mail
+FETCH_BATCH = 500
+
+
+@dataclass
+class FolderCounts:
+    folder: str        # "inbox" or "junk"
+    total: int
+    unread: int
+    last_7_days: int
+    new: int           # received since process_since and not yet processed
+
+
+def connect(account: Account, creds: Credentials, timeout: float = 30) -> IMAPClient:
+    client = IMAPClient(account.host, port=993, ssl=True, timeout=timeout)
+    try:
+        client.login(creds.user, creds.password)
+    except Exception:
+        client.shutdown()
+        raise
+    return client
+
+
+def resolve_folder(client: IMAPClient, which: str) -> str | None:
+    """Server-side name of "inbox" or "junk" (e.g. Gmail's is "[Gmail]/Spam")."""
+    if which == "inbox":
+        return "INBOX"
+    return client.find_special_folder(JUNK)
+
+
+def _text(value) -> str:
+    return value.decode("utf-8", "replace") if isinstance(value, bytes) else str(value)
+
+
+def is_processed(flags: Iterable = (), labels: Iterable = ()) -> bool:
+    """True if a message carries either processed marker."""
+    return PROCESSED_KEYWORD in {_text(f) for f in flags} or PROCESSED_LABEL in {
+        _text(label) for label in labels
+    }
+
+
+def _status_value(status: dict, key: str) -> int:
+    return int(status.get(key.encode(), status.get(key, 0)))
+
+
+def count_folder(
+    client: IMAPClient,
+    account: Account,
+    folder_name: str,
+    which: str,
+    since: date,
+    today: date,
+) -> FolderCounts:
+    status = client.folder_status(folder_name, ["MESSAGES", "UNSEEN"])
+    client.select_folder(folder_name, readonly=True)
+    last_week = client.search(["SINCE", today - timedelta(days=6)])
+    since_ids = client.search(["SINCE", since])
+
+    new = 0
+    for start in range(0, len(since_ids), FETCH_BATCH):
+        chunk = since_ids[start : start + FETCH_BATCH]
+        flags = client.get_flags(chunk)
+        labels = client.get_gmail_labels(chunk) if account.provider == "gmail" else {}
+        new += sum(not is_processed(flags.get(m, ()), labels.get(m, ())) for m in chunk)
+
+    return FolderCounts(
+        folder=which,
+        total=_status_value(status, "MESSAGES"),
+        unread=_status_value(status, "UNSEEN"),
+        last_7_days=len(last_week),
+        new=new,
+    )

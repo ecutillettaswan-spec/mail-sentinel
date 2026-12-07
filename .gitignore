@@ -1,0 +1,14 @@
+# Secrets and personal data: never commit (this repo is public)
+.env
+personal.yaml
+ListofcollegesIappliedto.txt
+token*.json
+client_secret*.json
+eval/data/
+.claude/settings.local.json
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/

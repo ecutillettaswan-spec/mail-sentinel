@@ -1,0 +1,43 @@
+# Generic settings. This file is committed and the repo is PUBLIC, so nothing personal
+# goes here:
+#   - colleges, VIPs  -> personal.yaml (gitignored; in CI: the PERSONAL_CONFIG secret)
+#   - login addresses and passwords -> .env (gitignored; in CI: GitHub Secrets)
+
+timezone: America/Chicago
+
+# Only mail received on or after this date is ever processed (older mail is left alone).
+# Set this to the go-live date when the service is switched on.
+process_since: "2026-12-06"
+
+# Folders checked in every account. Junk is included because real college mail has
+# landed there before.
+folders: [inbox, junk]
+
+models:
+  fast: ""      # filled in at build step 4 (inexpensive model, classifies everything)
+  careful: ""   # filled in at build step 4 (second look at urgent/important/suspicious)
+
+# Logins come from .env: <ID>_USER and <ID>_APP_PASSWORD, e.g. ICLOUD_USER.
+# iCloud is the main inbox and the priority.
+accounts:
+  - id: icloud
+    provider: icloud           # imap.mail.me.com
+    auth: app_password
+    watch_for: [college_admissions, vip_personal]
+  - id: gmail_personal
+    provider: gmail            # imap.gmail.com
+    auth: app_password
+    watch_for: [college_admissions, vip_personal]
+  - id: gmail_school
+    provider: gmail
+    auth: app_password         # school-managed: switch to oauth if Google blocks app passwords
+    watch_for: [college_admissions, vip_personal]
+
+alerts:
+  urgent: [push_emergency]     # add "call" for college decisions if using Twilio
+  suspicious: [push]
+  important: [digest]
+  digest_times: ["07:30", "17:30"]   # in the timezone above
+
+gmail:
+  archive_categories: [promo, junk]  # everything else stays in the inbox with a label

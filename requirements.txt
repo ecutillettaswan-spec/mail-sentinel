@@ -1,0 +1,6 @@
+imapclient~=4.3
+pydantic~=2.14
+pyyaml~=6.0
+python-dotenv~=1.2
+pytest~=9.2
+tzdata  # time zone data; Windows Python doesn't ship it

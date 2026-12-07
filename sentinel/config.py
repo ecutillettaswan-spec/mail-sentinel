@@ -1,0 +1,98 @@
+"""Load settings: config.yaml (public), personal.yaml (private), .env (secrets)."""
+
+from __future__ import annotations
+
+import os
+from datetime import date
+from pathlib import Path
+from typing import Literal, NamedTuple
+
+import yaml
+from dotenv import load_dotenv
+from pydantic import BaseModel
+
+ROOT = Path(__file__).resolve().parent.parent
+
+PROVIDER_HOSTS = {
+    "icloud": "imap.mail.me.com",
+    "gmail": "imap.gmail.com",
+}
+
+
+class Account(BaseModel):
+    id: str
+    provider: Literal["icloud", "gmail"]
+    auth: Literal["app_password", "oauth"] = "app_password"
+    watch_for: list[str] = []
+
+    @property
+    def host(self) -> str:
+        return PROVIDER_HOSTS[self.provider]
+
+    @property
+    def env_prefix(self) -> str:
+        return self.id.upper()
+
+
+class Org(BaseModel):
+    name: str
+    domains: list[str]
+
+
+class Vip(BaseModel):
+    name: str
+    emails: list[str]
+    note: str = ""
+
+
+class Personal(BaseModel):
+    applied_colleges: list[Org] = []
+    application_platforms: list[Org] = []
+    vips: list[Vip] = []
+
+
+class Models(BaseModel):
+    fast: str = ""
+    careful: str = ""
+
+
+class Config(BaseModel):
+    timezone: str
+    process_since: date
+    folders: list[Literal["inbox", "junk"]]
+    models: Models
+    accounts: list[Account]
+    alerts: dict
+    gmail: dict
+    personal: Personal = Personal()
+
+
+class Credentials(NamedTuple):
+    user: str
+    password: str
+
+
+def load_personal(path: Path) -> Personal:
+    """personal.yaml locally; the PERSONAL_CONFIG env var (a GitHub Secret) in CI."""
+    if path.exists():
+        text = path.read_text(encoding="utf-8")
+    else:
+        text = os.environ.get("PERSONAL_CONFIG", "")
+    return Personal.model_validate(yaml.safe_load(text) or {})
+
+
+def load_config(root: Path = ROOT) -> Config:
+    load_dotenv(root / ".env")
+    raw = yaml.safe_load((root / "config.yaml").read_text(encoding="utf-8"))
+    raw["personal"] = load_personal(root / "personal.yaml")
+    return Config.model_validate(raw)
+
+
+def credentials_for(account: Account) -> Credentials | None:
+    """Login for an account from the environment, or None if either part is missing."""
+    user = os.environ.get(f"{account.env_prefix}_USER", "").strip()
+    # Google shows app passwords with spaces; they work without them. Apple's use dashes.
+    password = "".join(os.environ.get(f"{account.env_prefix}_APP_PASSWORD", "").split())
+    if not user or not password:
+        return None
+    return Credentials(user, password)

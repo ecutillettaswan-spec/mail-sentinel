@@ -1,0 +1,14 @@
+# Template for personal.yaml (which is gitignored). Copy it:
+#   copy personal.example.yaml personal.yaml
+# In GitHub Actions, put the contents of your personal.yaml in the PERSONAL_CONFIG secret.
+
+applied_colleges:
+  - {name: Example University, domains: [example.edu]}
+
+application_platforms:
+  - {name: Common App, domains: [commonapp.org]}
+
+vips:
+  - name: Example Boss
+    emails: [boss@example.com]
+    note: "Personal requests/questions are urgent; automated shift emails are not."
