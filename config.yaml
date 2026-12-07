@@ -49,8 +49,19 @@ alerts:
   important: [digest]
   digest_times: ["07:30", "17:30"]   # in the timezone above
 
-gmail:
-  archive_categories: [promo, junk]  # everything else stays in the inbox with a label
+# Sorting (build step 6). Nothing is ever deleted or marked read. Dry run unless --live.
+sorting:
+  # iCloud: these categories move out of the Inbox into folders; everything else stays.
+  icloud_folders:
+    promo: AI/Promo
+    junk: AI/Junk
+    receipts: AI/Receipts
+    school: AI/School
+    work: AI/Work
+  # Gmail: every email gets an AI/<Category> label; these also leave the Inbox (archive).
+  gmail_archive: [promo, junk, receipts, school, work]
+  # Real mail found in Junk/Spam goes back to the Inbox.
+  rescue_from_junk: [urgent, important, personal]
 
 # Accuracy test set (build step 3). Pulled read-only into eval/data/ (gitignored).
 eval:

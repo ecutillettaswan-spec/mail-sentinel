@@ -4,10 +4,11 @@ Watches three inboxes (iCloud, the priority, plus personal and school Gmail), ha
 judgment, sorts it into folders/labels, and alerts on what truly needs attention. Full
 spec: [CLAUDE.md](CLAUDE.md).
 
-**Status:** build steps 1–4 built: read-only connection, header pre-filter (sender
+**Status:** build steps 1–6 built: read-only connection, header pre-filter (sender
 authentication, bulk signals, applied-college/VIP matching, impersonation warnings),
-accuracy test harness (pull, label, score), two-stage Claude classifier. Next: label the
-test set and tune the classifier until it passes.
+accuracy test harness (pull, label, score), two-stage Claude classifier (v3 on 320
+labeled iCloud emails: 0 missed urgent, 1 false urgent, 97% right outcome), Pushover
+alerts, sorting with a dry-run default. Next: digest email (step 7), GitHub Actions (8).
 
 ## How classification works
 
@@ -56,10 +57,28 @@ acknowledge them. Suspicious ones are a normal push ("Possible fake: …").
 ## Use
 
 ```powershell
+.\.venv\Scripts\python -m sentinel run           # DRY RUN: classify new mail, report what it would do
+.\.venv\Scripts\python -m sentinel run --show    # same, plus each email's category + summary (local only)
+.\.venv\Scripts\python -m sentinel run --live    # really alert, tag and sort
 .\.venv\Scripts\python -m sentinel check   # log in read-only, print counts per folder
 .\.venv\Scripts\python -m sentinel survey --limit 200   # pre-filter recent mail, totals only
 .\.venv\Scripts\python -m pytest -q        # run tests
 ```
+
+## What `run --live` does to your mail
+
+Only new mail (received on/after `process_since`, not yet tagged) is touched, in this
+order: alert → tag → move. Nothing is ever deleted or marked read.
+
+| | iCloud | Gmail |
+|---|---|---|
+| Tag | keywords `$AISorted` + `$AI<Category>` (invisible) | labels `AI/Processed` + `AI/<Category>` |
+| Promo, junk, receipts | moved to `AI/Promo`, `AI/Junk`, `AI/Receipts` | archived (still in All Mail) |
+| Urgent, important, suspicious | stay in the Inbox | stay in the Inbox |
+| Real mail found in Junk | moved back to the Inbox | moved back to the Inbox |
+
+If an alert can't be sent, or Claude can't classify an email, that email is left untagged
+and retried on the next run. Folders and rules: `sorting` in `config.yaml`.
 
 ## Accuracy test (before trusting it)
 

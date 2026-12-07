@@ -255,6 +255,63 @@ def cmd_eval_baseline(cfg: Config) -> int:
     return cmd_eval_score(cfg, path, "baseline")
 
 
+RUN_ROW = "{:<16} {:<6} {:>4} {:>7} {:>5} {:>9} {:>6} {:>7} {:>6} {:>9}"
+FILED = ("personal", "school", "work", "receipts", "promo", "junk")
+
+
+def cmd_run(cfg: Config, live: bool, limit: int | None, show: bool) -> int:
+    """Process new mail: classify, alert, tag, sort. Dry run unless live."""
+    import os
+
+    from .alerts import pushover_from_env
+    from .classifier import Classifier
+    from .pipeline import process_folder
+
+    if show and os.environ.get("GITHUB_ACTIONS"):
+        print("--show prints email summaries, so it only works on your own computer.")
+        return 2
+    classifier = Classifier(cfg)
+    problem = classifier.check()
+    if problem:
+        print(problem)
+        return 1
+    pushover = pushover_from_env(dict(os.environ))
+    if live and pushover is None:
+        print("Note: Pushover isn't set up, so urgent/suspicious emails will wait (untagged)"
+              " until it is.")
+
+    print("LIVE: alerting, tagging and moving." if live else
+          "DRY RUN: nothing is sent, tagged or moved. Add --live to act.")
+    print(f"New = received since {cfg.process_since} and not yet processed.\n")
+    if not live:
+        print("(Alert and Move columns show what WOULD happen.)")
+    print(RUN_ROW.format("Account", "Folder", "New", "Urgent", "Fake?", "Important", "Filed",
+                         "Alert", "Move", "Problems"))
+    logins = Logins(cfg)
+    problems = 0
+    for account, creds, client in logins:
+        try:
+            for which, name in _folders(cfg, client, account):
+                c = process_folder(client, account, creds.user, which, name, cfg, classifier, live,
+                                   pushover, limit=limit, show=print if show else None)
+                known = {"new", "alert", "move", "urgent", "suspicious", "important", *FILED}
+                issues = {k: n for k, n in c.items() if k not in known and n}
+                problems += sum(issues.values())
+                print(RUN_ROW.format(
+                    account.id, which.title(), c["new"], c["urgent"], c["suspicious"],
+                    c["important"], sum(c[k] for k in FILED), c["alert"], c["move"],
+                    sum(issues.values()),
+                ))
+                for issue, n in issues.items():
+                    print(f"    {n} x {issue}")
+        except Exception as exc:
+            logins.fail(account, f"error: {describe_error(exc)}")
+    cost = classifier.usage.cost()
+    if cost is not None and classifier.usage.calls:
+        print(f"\nClaude cost of this run: about ${cost:.2f}")
+    return 1 if logins.failures or problems else 0
+
+
 def cmd_alert_test(live: bool) -> int:
     """Send one test push so you can check Pushover is set up."""
     import os
@@ -287,6 +344,12 @@ def main(argv: list[str] | None = None) -> int:
     survey = sub.add_parser("survey", help="run the header pre-filter on recent mail (counts only)")
     survey.add_argument("--limit", type=int, default=50, help="messages per folder (default 50)")
 
+    run = sub.add_parser("run", help="process new mail: classify, alert, sort (dry run unless --live)")
+    run.add_argument("--live", action="store_true", help="actually alert, tag and move")
+    run.add_argument("--limit", type=int, help="at most N new emails per folder")
+    run.add_argument("--show", action="store_true",
+                     help="print each email's category and summary (your computer only)")
+
     at = sub.add_parser("alert-test", help="send one test push to your phone (dry run unless --live)")
     at.add_argument("--live", action="store_true", help="actually send it")
 
@@ -313,6 +376,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_survey(cfg, args.limit)
     if args.command == "alert-test":
         return cmd_alert_test(args.live)
+    if args.command == "run":
+        return cmd_run(cfg, args.live, args.limit, args.show)
     if args.command == "eval":
         if args.eval_command == "pull":
             return cmd_eval_pull(cfg)

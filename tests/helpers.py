@@ -13,11 +13,15 @@ def make_cfg(**eval_settings) -> Config:
         "folders": ["inbox", "junk"],
         "models": {"fast": "claude-haiku-5-5", "careful": "claude-opus-5-5"},
         "accounts": [
-            {"id": "icloud", "provider": "icloud"},
-            {"id": "gmail_personal", "provider": "gmail"},
+            {"id": "icloud", "label": "iCloud", "provider": "icloud"},
+            {"id": "gmail_personal", "label": "Gmail", "provider": "gmail"},
         ],
         "alerts": {},
-        "gmail": {},
+        "sorting": {
+            "icloud_folders": {"promo": "AI/Promo", "junk": "AI/Junk", "receipts": "AI/Receipts"},
+            "gmail_archive": ["promo", "junk", "receipts"],
+            "rescue_from_junk": ["urgent", "important", "personal"],
+        },
         "eval": {"inbox": {"icloud": 3}, "junk": 1, "college_mail_max": 2, "flagged_max": 5,
                  **eval_settings},
         "personal": {"applied_colleges": [{"name": "Example State University",

@@ -12,7 +12,7 @@ from datetime import date, datetime, timedelta
 from typing import Iterable
 
 from imapclient import IMAPClient
-from imapclient.imapclient import JUNK
+from imapclient.imapclient import ALL, JUNK
 
 from .config import Account, Credentials
 
@@ -41,10 +41,10 @@ def connect(account: Account, creds: Credentials, timeout: float = 30) -> IMAPCl
 
 
 def resolve_folder(client: IMAPClient, which: str) -> str | None:
-    """Server-side name of "inbox" or "junk" (e.g. Gmail's is "[Gmail]/Spam")."""
+    """Server-side name of "inbox", "junk" or "all" (e.g. Gmail's junk is "[Gmail]/Spam")."""
     if which == "inbox":
         return "INBOX"
-    return client.find_special_folder(JUNK)
+    return client.find_special_folder(JUNK if which == "junk" else ALL)
 
 
 def _text(value) -> str:
@@ -101,6 +101,18 @@ def fetch_messages(
     return out
 
 
+def unprocessed_ids(client: IMAPClient, account: Account, since: date) -> list[int]:
+    """Messages in the selected folder received since `since` that carry no processed marker."""
+    since_ids = client.search(["SINCE", since])
+    new = []
+    for start in range(0, len(since_ids), FETCH_BATCH):
+        chunk = since_ids[start : start + FETCH_BATCH]
+        flags = client.get_flags(chunk)
+        labels = client.get_gmail_labels(chunk) if account.provider == "gmail" else {}
+        new += [m for m in chunk if not is_processed(flags.get(m, ()), labels.get(m, ()))]
+    return new
+
+
 def count_folder(
     client: IMAPClient,
     account: Account,
@@ -112,19 +124,58 @@ def count_folder(
     status = client.folder_status(folder_name, ["MESSAGES", "UNSEEN"])
     client.select_folder(folder_name, readonly=True)
     last_week = client.search(["SINCE", today - timedelta(days=6)])
-    since_ids = client.search(["SINCE", since])
-
-    new = 0
-    for start in range(0, len(since_ids), FETCH_BATCH):
-        chunk = since_ids[start : start + FETCH_BATCH]
-        flags = client.get_flags(chunk)
-        labels = client.get_gmail_labels(chunk) if account.provider == "gmail" else {}
-        new += sum(not is_processed(flags.get(m, ()), labels.get(m, ())) for m in chunk)
-
     return FolderCounts(
         folder=which,
         total=_status_value(status, "MESSAGES"),
         unread=_status_value(status, "UNSEEN"),
         last_7_days=len(last_week),
-        new=new,
+        new=len(unprocessed_ids(client, account, since)),
     )
+
+
+# ---------------------------------------------------------------- changes (--live only)
+# Only three kinds of change are ever made: add a marker (keyword or Gmail label), create a
+# folder, and MOVE a message. Nothing here deletes, expunges or touches the \Seen flag.
+
+
+def gmail_label(category: str) -> str:
+    return f"AI/{category.title()}"
+
+
+def category_keyword(category: str) -> str:
+    return f"$AI{category.title()}"
+
+
+def mark_processed(client: IMAPClient, provider: str, uids: list[int], category: str) -> None:
+    """Tag so the message is never processed twice, and record its category."""
+    if provider == "gmail":
+        client.add_gmail_labels(uids, [PROCESSED_LABEL, gmail_label(category)], silent=True)
+    else:
+        client.add_flags(uids, [PROCESSED_KEYWORD, category_keyword(category)], silent=True)
+
+
+def folder_delimiter(client: IMAPClient) -> str:
+    listing = client.list_folders(pattern="INBOX")
+    delimiter = listing[0][1] if listing else b"/"
+    if isinstance(delimiter, bytes):
+        delimiter = delimiter.decode()
+    return delimiter or "/"
+
+
+def ensure_folder(client: IMAPClient, path: str) -> str:
+    """Folder for a path like "AI/Promo", created (and subscribed) if missing."""
+    name = path.replace("/", folder_delimiter(client))
+    if not client.folder_exists(name):
+        client.create_folder(name)
+        try:
+            client.subscribe_folder(name)  # so it shows up in Mail on every device
+        except Exception:
+            pass
+    return name
+
+
+def move_messages(client: IMAPClient, uids: list[int], folder: str) -> None:
+    """IMAP MOVE only. Without MOVE support we refuse rather than copy-and-delete."""
+    if not client.has_capability("MOVE"):
+        raise RuntimeError("this mail server doesn't support IMAP MOVE, so nothing was moved")
+    client.move(uids, folder)

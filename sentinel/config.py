@@ -90,6 +90,12 @@ class EvalSettings(BaseModel):
     body_chars: int = 8000
 
 
+class Sorting(BaseModel):
+    icloud_folders: dict[str, str] = {}
+    gmail_archive: list[str] = []
+    rescue_from_junk: list[str] = []
+
+
 class Config(BaseModel):
     timezone: str
     process_since: date
@@ -97,7 +103,7 @@ class Config(BaseModel):
     models: Models
     accounts: list[Account]
     alerts: dict
-    gmail: dict
+    sorting: Sorting = Sorting()
     eval: EvalSettings = EvalSettings()
     personal: Personal = Personal()
 
