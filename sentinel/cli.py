@@ -187,6 +187,62 @@ def cmd_eval_score(cfg: Config, path, name: str | None = None) -> int:
     return 1 if result.missed_urgent else 0
 
 
+def cmd_eval_classify(cfg: Config, name: str, include_all: bool, limit: int | None, workers: int) -> int:
+    """Run the Claude classifier on the test set, then score it. Costs real money."""
+    import anthropic
+
+    from . import evalset, evalrun, scoring
+    from .classifier import Classifier
+
+    messages = evalset.load_messages()
+    if not messages:
+        print("No test set yet. Run: python -m sentinel eval pull")
+        return 1
+    labels = evalset.load_labels()
+    if include_all:
+        keys = list(messages)
+    else:
+        keys = [k for k in messages if evalset.labeled_category(labels.get(k, {}))]
+        if not keys:
+            print("Nothing labeled yet, so nothing to score. Label first (python -m sentinel eval label),")
+            print("or add --all to classify the whole test set anyway.")
+            return 1
+    keys = keys[:limit] if limit else keys
+
+    classifier = Classifier(cfg)
+    problem = classifier.check()
+    if problem:
+        print(problem)
+        return 1
+
+    path = scoring.default_paths(name)[0]
+    todo = len(keys) - len(evalrun.done_keys(path) & set(keys))
+    low, high = evalrun.estimate(todo)
+    print(f"Classifying {todo} emails with {cfg.models.fast} -> {cfg.models.careful} "
+          f"(roughly ${low:.2f}-${high:.2f}).")
+    try:
+        counts = evalrun.classify_messages(cfg, messages, keys, path, classifier, workers=workers)
+    except anthropic.AuthenticationError:
+        print("\nAnthropic rejected the API key in .env. Check it at console.anthropic.com.")
+        return 1
+
+    print()
+    for key, n in sorted(counts.items()):
+        if n:
+            print(f"{key:<38} {n:>5}")
+    usage = classifier.usage
+    for model in usage.calls:
+        print(f"{model:<24} calls {usage.calls[model]:>5}  tokens in {usage.input_tokens[model]:>9,}"
+              f"  out {usage.output_tokens[model]:>8,}")
+    cost = usage.cost()
+    if cost is not None:
+        print(f"Estimated cost of this run: ${cost:.2f}")
+    print()
+    if any(evalset.labeled_category(r) for r in labels.values()):
+        return cmd_eval_score(cfg, path, name)
+    return 0
+
+
 def cmd_eval_baseline(cfg: Config) -> int:
     from . import evalset, scoring
 
@@ -215,6 +271,11 @@ def main(argv: list[str] | None = None) -> int:
     label.add_argument("--port", type=int, default=8765)
     label.add_argument("--no-browser", action="store_true", help="don't open a browser tab")
     ev_sub.add_parser("baseline", help="score the rules-only baseline")
+    cl = ev_sub.add_parser("classify", help="run the Claude classifier on the test set (costs money)")
+    cl.add_argument("--name", default="claude", help="name for the predictions/report files")
+    cl.add_argument("--all", action="store_true", help="include unlabeled emails too")
+    cl.add_argument("--limit", type=int, help="only the first N emails (a cheap smoke test)")
+    cl.add_argument("--workers", type=int, default=4, help="parallel requests (default 4)")
     sc = ev_sub.add_parser("score", help="score a predictions file against your labels")
     sc.add_argument("predictions", type=Path, help="JSON lines file of {key, category}")
     args = parser.parse_args(argv)
@@ -233,6 +294,8 @@ def main(argv: list[str] | None = None) -> int:
             return serve(cfg, port=args.port, open_browser=not args.no_browser)
         if args.eval_command == "baseline":
             return cmd_eval_baseline(cfg)
+        if args.eval_command == "classify":
+            return cmd_eval_classify(cfg, args.name, args.all, args.limit, args.workers)
         if args.eval_command == "score":
             return cmd_eval_score(cfg, args.predictions)
     return 2

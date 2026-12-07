@@ -13,9 +13,15 @@ process_since: "2026-12-06"
 # landed there before.
 folders: [inbox, junk]
 
+# Model IDs from Anthropic's docs (checked 2026-12-07).
 models:
-  fast: ""      # filled in at build step 4 (inexpensive model, classifies everything)
-  careful: ""   # filled in at build step 4 (second look at urgent/important/suspicious)
+  fast: claude-haiku-5-5      # stage 1: classifies every email ($0.10 / $0.50 per 1M tokens)
+  fast_effort: low
+  careful: claude-opus-5-5    # stage 2: second look, full body ($4 / $20 per 1M tokens)
+  careful_effort: high
+  # Stage 2 runs when stage 1 says urgent/important/suspicious, AND for every email from
+  # an applied college, application platform or VIP, AND whenever the pre-filter has a
+  # warning, so a stage-1 slip can't silently bury the emails that matter most.
 
 # Logins come from .env: <ID>_USER and <ID>_APP_PASSWORD, e.g. ICLOUD_USER.
 # iCloud is the main inbox and the priority.

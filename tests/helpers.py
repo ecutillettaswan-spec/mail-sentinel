@@ -11,7 +11,7 @@ def make_cfg(**eval_settings) -> Config:
         "timezone": "America/Chicago",
         "process_since": "2026-12-01",
         "folders": ["inbox", "junk"],
-        "models": {},
+        "models": {"fast": "claude-haiku-5-5", "careful": "claude-opus-5-5"},
         "accounts": [
             {"id": "icloud", "provider": "icloud"},
             {"id": "gmail_personal", "provider": "gmail"},

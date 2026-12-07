@@ -4,9 +4,23 @@ Watches three inboxes (iCloud, the priority, plus personal and school Gmail), ha
 judgment, sorts it into folders/labels, and alerts on what truly needs attention. Full
 spec: [CLAUDE.md](CLAUDE.md).
 
-**Status:** build steps 1–3 done: read-only connection, header pre-filter (sender
+**Status:** build steps 1–4 built: read-only connection, header pre-filter (sender
 authentication, bulk signals, applied-college/VIP matching, impersonation warnings),
-accuracy test harness (pull, label, score).
+accuracy test harness (pull, label, score), two-stage Claude classifier. Next: label the
+test set and tune the classifier until it passes.
+
+## How classification works
+
+1. **Stage 1:** Claude Haiku 5.5 (fast, cheap) reads the pre-filter's facts plus the start
+   of the email and picks a category, as strict JSON checked against a schema.
+2. **Stage 2:** Claude Opus 5.5 takes a second look with the full email when stage 1 says
+   urgent/important/suspicious, **or** the sender is an applied college, application
+   platform or VIP, **or** the pre-filter raised a warning. Its answer is final.
+3. **Guard (code):** an "urgent" email whose sender fails authentication, or whose From
+   name claims someone the address isn't, becomes `suspicious`. A fake can't page you.
+
+Bad JSON or a declined request is retried once. Models and effort levels are in
+`config.yaml`; the prompt is in `sentinel/prompt.py`.
 
 ## Setup (Windows)
 
@@ -20,6 +34,10 @@ copy personal.example.yaml personal.yaml  # then fill in colleges + VIPs
 App passwords (not your normal password):
 - **iCloud:** account.apple.com → Sign-In and Security → App-Specific Passwords.
 - **Gmail:** turn on 2-Step Verification, then myaccount.google.com/apppasswords.
+
+Claude API key: console.anthropic.com → add prepaid credits → set a monthly spend limit
+→ API Keys → Create Key. Put it in `.env` as `ANTHROPIC_API_KEY`. (The API is billed
+separately from a Claude.ai subscription.)
 
 ## Use
 
@@ -35,8 +53,14 @@ App passwords (not your normal password):
 .\.venv\Scripts\python -m sentinel eval pull       # copy recent mail to eval/data/ (read-only)
 .\.venv\Scripts\python -m sentinel eval label      # labeling page: press 1-9 per email
 .\.venv\Scripts\python -m sentinel eval baseline   # score a rules-only baseline
+.\.venv\Scripts\python -m sentinel eval classify --limit 10   # Claude on 10 labeled emails
+.\.venv\Scripts\python -m sentinel eval classify   # Claude on every labeled email, then score
 .\.venv\Scripts\python -m sentinel eval score eval/data/predictions-<name>.jsonl
 ```
+
+`eval classify` needs `ANTHROPIC_API_KEY` in `.env`, costs money (it prints an estimate
+first; a full run on ~470 emails is a few dollars), and resumes where it stopped if
+interrupted. Use `--name` to keep runs apart when comparing prompt changes.
 
 `eval pull` takes the newest mail per account, Junk, recent mail from your applied
 colleges, and anything you've flagged/starred (flag tricky emails to add them). Sizes

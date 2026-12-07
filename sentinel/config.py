@@ -52,9 +52,14 @@ class Personal(BaseModel):
     vips: list[Vip] = []
 
 
+Effort = Literal["low", "medium", "high", "xhigh", "max"]
+
+
 class Models(BaseModel):
     fast: str = ""
+    fast_effort: Effort = "low"
     careful: str = ""
+    careful_effort: Effort = "high"
 
 
 class EvalSettings(BaseModel):

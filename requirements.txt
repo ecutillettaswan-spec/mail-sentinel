@@ -1,3 +1,4 @@
+anthropic~=2.18
 imapclient~=4.3
 pydantic~=2.14
 pyyaml~=6.0
