@@ -28,14 +28,17 @@ models:
 # iCloud is the main inbox and the priority.
 accounts:
   - id: icloud
+    label: iCloud              # shown in phone alerts
     provider: icloud           # imap.mail.me.com
     auth: app_password
     watch_for: [college_admissions, vip_personal]
   - id: gmail_personal
+    label: Gmail
     provider: gmail            # imap.gmail.com
     auth: app_password
     watch_for: [college_admissions, vip_personal]
   - id: gmail_school
+    label: School Gmail
     provider: gmail
     auth: app_password         # school-managed: switch to oauth if Google blocks app passwords
     watch_for: [college_admissions, vip_personal]

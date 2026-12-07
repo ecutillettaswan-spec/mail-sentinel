@@ -23,6 +23,7 @@ PROVIDER_HOSTS = {
 
 class Account(BaseModel):
     id: str
+    label: str = ""  # shown in alerts, e.g. "iCloud"; defaults to the id
     provider: Literal["icloud", "gmail"]
     auth: Literal["app_password", "oauth"] = "app_password"
     watch_for: list[str] = []
@@ -34,6 +35,10 @@ class Account(BaseModel):
     @property
     def env_prefix(self) -> str:
         return self.id.upper()
+
+    @property
+    def display(self) -> str:
+        return self.label or self.id
 
 
 class Org(BaseModel):

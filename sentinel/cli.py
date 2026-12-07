@@ -255,6 +255,29 @@ def cmd_eval_baseline(cfg: Config) -> int:
     return cmd_eval_score(cfg, path, "baseline")
 
 
+def cmd_alert_test(live: bool) -> int:
+    """Send one test push so you can check Pushover is set up."""
+    import os
+
+    from .alerts import AlertError, build_alert, pushover_from_env
+
+    alert = build_alert("urgent", "Test", "Mail Sentinel test alert. If you see this, alerts work.")
+    if not live:
+        print("Dry run: would send one emergency test alert to your phone. Add --live to send it.")
+        return 0
+    pushover = pushover_from_env(dict(os.environ))
+    if pushover is None:
+        print("Add PUSHOVER_USER_KEY and PUSHOVER_APP_TOKEN to .env first (see README).")
+        return 1
+    try:
+        pushover.send(alert)
+    except AlertError as exc:
+        print(exc)
+        return 1
+    print("Sent. It repeats every minute until you acknowledge it in the Pushover app.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     from pathlib import Path
 
@@ -263,6 +286,9 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("check", help="log in read-only and print mail counts per account")
     survey = sub.add_parser("survey", help="run the header pre-filter on recent mail (counts only)")
     survey.add_argument("--limit", type=int, default=50, help="messages per folder (default 50)")
+
+    at = sub.add_parser("alert-test", help="send one test push to your phone (dry run unless --live)")
+    at.add_argument("--live", action="store_true", help="actually send it")
 
     ev = sub.add_parser("eval", help="accuracy test set: pull, label, score")
     ev_sub = ev.add_subparsers(dest="eval_command", required=True)
@@ -285,6 +311,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_check(cfg)
     if args.command == "survey":
         return cmd_survey(cfg, args.limit)
+    if args.command == "alert-test":
+        return cmd_alert_test(args.live)
     if args.command == "eval":
         if args.eval_command == "pull":
             return cmd_eval_pull(cfg)

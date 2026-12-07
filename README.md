@@ -41,6 +41,18 @@ Claude API key: console.anthropic.com → add prepaid credits → set a monthly 
 → API Keys → Create Key. Put it in `.env` as `ANTHROPIC_API_KEY`. (The API is billed
 separately from a Claude.ai subscription.)
 
+Phone alerts: install the Pushover app and create an account (pushover.net). Copy your
+**user key** from the dashboard, then Create an Application/API Token named "Mail
+Sentinel" and copy its **API token**. Put them in `.env` as `PUSHOVER_USER_KEY` and
+`PUSHOVER_APP_TOKEN`, then test:
+
+```powershell
+.\.venv\Scripts\python -m sentinel alert-test --live
+```
+
+Urgent alerts use Pushover's emergency priority: they repeat every minute until you
+acknowledge them. Suspicious ones are a normal push ("Possible fake: …").
+
 ## Use
 
 ```powershell
