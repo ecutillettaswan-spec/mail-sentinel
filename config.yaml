@@ -6,8 +6,8 @@
 timezone: America/Chicago
 
 # Only mail received on or after this date is ever processed (older mail is left alone).
-# Set this to the go-live date when the service is switched on.
-process_since: "2026-12-06"
+# Went live on 2026-12-07.
+process_since: "2026-12-07"
 
 # Folders checked in every account. Junk is included because real college mail has
 # landed there before.
