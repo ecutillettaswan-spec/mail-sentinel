@@ -60,6 +60,13 @@ def test_html_sent_as_plain_text():
     assert "<" not in body_text(plain_only) and "News you can use" in body_text(plain_only)
 
 
+def test_plain_text_full_of_links_is_kept():
+    plain = "Log in here <https://portal.example.edu/login?id=1>.\n" + "".join(
+        f"Link {n}: <https://example.edu/{n}> or <mailto:help{n}@example.edu>\n" for n in range(8)
+    )
+    assert body_text(alternative(plain, "<p>HTML version</p>")) == plain.strip()
+
+
 def test_ordinary_plain_with_a_brace_or_entity_is_kept():
     plain = "Meeting at 3 {room 204}. Tom & Jerry say hi &amp; bye."
     assert body_text(alternative(plain, "<p>HTML version</p>")) == plain

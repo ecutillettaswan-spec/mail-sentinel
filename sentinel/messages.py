@@ -18,7 +18,8 @@ _INVISIBLE_RE = re.compile(r"[­͏​-‏⁠﻿]")
 # stylesheet rules and undecoded entities like &nbsp;&zwnj;.
 _CSS_RULE_RE = re.compile(r"[\w\-.#:,* ]+\{[^{}]*:[^{}]*\}")
 _ENTITY_RE = re.compile(r"&(?:#\d+|#x[0-9a-f]+|[a-z]+);", re.IGNORECASE)
-_TAG_RE = re.compile(r"<(?:/?[a-z][a-z0-9:]*\b[^<>]*|!--)>?", re.IGNORECASE)
+# A real tag (<p>, </td>, <v:background ...>) or comment, not a <https://...> link.
+_TAG_RE = re.compile(r"<(?:/?[a-z][a-z0-9]*(?::[a-z0-9]+)?(?:\s[^<>]*)?/?>|!--)", re.IGNORECASE)
 
 
 class _TextExtractor(HTMLParser):
