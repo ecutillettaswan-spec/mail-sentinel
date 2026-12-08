@@ -18,6 +18,8 @@ from .config import Account, Credentials
 
 PROCESSED_KEYWORD = "$AISorted"   # IMAP keyword on processed mail (iCloud)
 PROCESSED_LABEL = "AI/Processed"  # Gmail label on processed mail
+MOVED_KEYWORD = "$AIMoved"        # iCloud: we filed it once; if you move it back, it stays put
+DELETED_FLAG = r"\Deleted"
 FETCH_BATCH = 500
 
 
@@ -101,6 +103,25 @@ def fetch_messages(
     return out
 
 
+def stranded_ids(client: IMAPClient, since: date, categories: Iterable[str]) -> dict[int, str]:
+    """iCloud mail in the selected folder that was sorted into one of `categories` but never
+    filed (e.g. a move failed), as {uid: category}. Mail we filed before and you moved back
+    carries MOVED_KEYWORD and is left alone. Flags are read rather than searched: iCloud's
+    SEARCH KEYWORD finds nothing even when the keywords are there."""
+    by_keyword = {category_keyword(c): c for c in categories}
+    since_ids = client.search(["SINCE", since])
+    found: dict[int, str] = {}
+    for start in range(0, len(since_ids), FETCH_BATCH):
+        for uid, flags in client.get_flags(since_ids[start : start + FETCH_BATCH]).items():
+            names = {_text(f) for f in flags}
+            if PROCESSED_KEYWORD not in names or MOVED_KEYWORD in names:
+                continue
+            category = next((c for k, c in by_keyword.items() if k in names), None)
+            if category:
+                found[uid] = category
+    return found
+
+
 def unprocessed_ids(client: IMAPClient, account: Account, since: date) -> list[int]:
     """Messages in the selected folder received since `since` that carry no processed marker."""
     since_ids = client.search(["SINCE", since])
@@ -135,7 +156,9 @@ def count_folder(
 
 # ---------------------------------------------------------------- changes (--live only)
 # Only three kinds of change are ever made: add a marker (keyword or Gmail label), create a
-# folder, and MOVE a message. Nothing here deletes, expunges or touches the \Seen flag.
+# folder, and move a message. Nothing here deletes mail or touches the \Seen flag. A server
+# without MOVE (iCloud) gets the same steps MOVE performs (RFC 6851): copy, then remove just
+# that message from the folder it came from, and only after the copy succeeded.
 
 
 def gmail_label(category: str) -> str:
@@ -174,8 +197,30 @@ def ensure_folder(client: IMAPClient, path: str) -> str:
     return name
 
 
+class MoveIncomplete(RuntimeError):
+    """The copy is in the new folder, but the original couldn't be removed (so it's in
+    both places; nothing is lost). Don't retry, or copies would pile up."""
+
+
 def move_messages(client: IMAPClient, uids: list[int], folder: str) -> None:
-    """IMAP MOVE only. Without MOVE support we refuse rather than copy-and-delete."""
-    if not client.has_capability("MOVE"):
-        raise RuntimeError("this mail server doesn't support IMAP MOVE, so nothing was moved")
-    client.move(uids, folder)
+    """Move messages to `folder`, keeping exactly one copy.
+
+    MOVE when the server has it (Gmail). Otherwise (iCloud) the two-step move: COPY, and
+    only once the server has confirmed the copy, mark the originals \\Deleted and remove
+    exactly those UIDs with UID EXPUNGE (UIDPLUS), which never touches other messages.
+    """
+    if client.has_capability("MOVE"):
+        client.move(uids, folder)
+        return
+    if not client.has_capability("UIDPLUS"):
+        raise RuntimeError("this mail server supports neither MOVE nor UIDPLUS, so nothing was moved")
+    client.copy(uids, folder)  # raises unless the server answered OK: the copy exists
+    try:
+        client.add_flags(uids, [DELETED_FLAG], silent=True)
+        client.uid_expunge(uids)
+    except Exception as exc:
+        try:
+            client.remove_flags(uids, [DELETED_FLAG], silent=True)
+        except Exception:
+            pass
+        raise MoveIncomplete("copied, but the original stayed where it was") from exc

@@ -1,5 +1,6 @@
-"""The main run against a fake mailbox. The fake has no delete/expunge methods at all, and
-refuses any change unless the folder was opened read-write (live mode)."""
+"""The main run against a fake mailbox. The fake refuses any change unless the folder was
+opened read-write (live mode). Its only removal is UID EXPUNGE of named messages, which the
+two-step move (copy, then remove the original) needs on servers without MOVE."""
 
 import pytest
 from helpers import email, make_cfg
@@ -13,10 +14,13 @@ ICLOUD, GMAIL = CFG.accounts[0], CFG.accounts[1]
 
 
 class Box:
-    def __init__(self, subjects, processed=(), capabilities=("MOVE",)):
+    def __init__(self, subjects, processed=(), capabilities=("MOVE",), flags=None, fail=()):
         self.messages = {n: email("Sender <s@x.example>", s) for n, s in enumerate(subjects, 1)}
-        self.processed = set(processed)
+        self.flags = {n: {"$AISorted"} if n in processed else set() for n in self.messages}
+        for uid, extra in (flags or {}).items():
+            self.flags[uid] |= set(extra)
         self.capabilities = set(capabilities)
+        self.fail = set(fail)  # method names that raise, e.g. {"copy"}
         self.folders = {"INBOX"}
         self.readonly = None
         self.changes = []
@@ -27,14 +31,15 @@ class Box:
         return {b"UIDVALIDITY": 1}
 
     def search(self, criteria):
-        assert criteria[0] == "SINCE"
+        # Like iCloud: only SINCE. (Its SEARCH KEYWORD silently finds nothing.)
+        assert criteria[0] == "SINCE" and len(criteria) == 2, criteria
         return sorted(self.messages)
 
     def get_flags(self, ids):
-        return {i: (b"$AISorted",) if i in self.processed else (b"\\Seen",) for i in ids}
+        return {i: tuple(f.encode() for f in sorted(self.flags[i])) or (b"\\Seen",) for i in ids}
 
     def get_gmail_labels(self, ids):
-        return {i: ["AI/Processed"] if i in self.processed else [] for i in ids}
+        return {i: ["AI/Processed"] if "$AISorted" in self.flags[i] else [] for i in ids}
 
     def fetch(self, ids, items):
         assert items[0].startswith("BODY.PEEK[]"), "must not mark mail as read"
@@ -61,8 +66,20 @@ class Box:
         assert self.readonly is False, f"change in dry-run mode: {what}"
         self.changes.append(what)
 
+    def _maybe_fail(self, name):
+        if name in self.fail:
+            raise RuntimeError(f"{name} refused")
+
     def add_flags(self, uids, flags, silent=False):
+        self._maybe_fail("add_flags")
         self._change("flags", tuple(uids), tuple(flags))
+        for uid in uids:
+            self.flags[uid] |= set(flags)
+
+    def remove_flags(self, uids, flags, silent=False):
+        self._change("unflag", tuple(uids), tuple(flags))
+        for uid in uids:
+            self.flags[uid] -= set(flags)
 
     def add_gmail_labels(self, uids, labels, silent=False):
         self._change("labels", tuple(uids), tuple(labels))
@@ -73,6 +90,15 @@ class Box:
 
     def move(self, uids, folder):
         self._change("move", tuple(uids), folder)
+
+    def copy(self, uids, folder):
+        self._maybe_fail("copy")
+        self._change("copy", tuple(uids), folder)
+
+    def uid_expunge(self, uids):
+        self._maybe_fail("uid_expunge")
+        assert all("\\Deleted" in self.flags[u] for u in uids), "expunge only what was just copied"
+        self._change("expunge", tuple(uids))
 
 
 class StubClassifier:
@@ -133,6 +159,7 @@ def test_live_icloud_alerts_tags_and_moves():
         ("flags", (1,), ("$AISorted", "$AIUrgent")),
         ("flags", (2,), ("$AISorted", "$AIPromo")),
         ("create", "AI/Promo"),
+        ("flags", (2,), ("$AIMoved",)),
         ("move", (2,), "AI/Promo"),
         ("flags", (3,), ("$AISorted", "$AIImportant")),
     ]
@@ -187,12 +214,77 @@ def test_unclassifiable_email_untouched():
     assert box.changes == [] and counts["couldn't classify (retried next run)"] == 1
 
 
-def test_server_without_move_tags_but_never_copies_or_deletes():
+def test_server_without_move_or_uidplus_tags_but_never_copies_or_removes():
     box = Box(["cat:promo"], capabilities=())
     counts = run(box)
     assert box.changes[0] == ("flags", (1,), ("$AISorted", "$AIPromo"))
-    assert not any(c[0] == "move" for c in box.changes)
+    assert not any(c[0] in ("move", "copy", "expunge") for c in box.changes)
+    assert box.changes[-1] == ("unflag", (1,), ("$AIMoved",))  # so a later run retries
     assert any(k.startswith("move failed") for k in counts)
+
+
+def test_icloud_two_step_move_copies_then_removes_only_that_email():
+    box = Box(["cat:promo", "cat:important"], capabilities=("UIDPLUS",))
+    counts = run(box)
+    assert box.changes == [
+        ("flags", (1,), ("$AISorted", "$AIPromo")),
+        ("create", "AI/Promo"),
+        ("flags", (1,), ("$AIMoved",)),
+        ("copy", (1,), "AI/Promo"),
+        ("flags", (1,), ("\\Deleted",)),
+        ("expunge", (1,)),
+        ("flags", (2,), ("$AISorted", "$AIImportant")),
+    ]
+    assert counts["move"] == 1
+
+
+def test_failed_copy_removes_nothing_and_retries_later():
+    box = Box(["cat:promo"], capabilities=("UIDPLUS",), fail={"copy"})
+    counts = run(box)
+    assert not any(c[0] == "expunge" or c[2:] == (("\\Deleted",),) for c in box.changes)
+    assert "$AIMoved" not in box.flags[1]  # the next run's catch-up finds it again
+    assert any(k.startswith("move failed") for k in counts)
+    box.fail.clear()
+    assert run(box)["move"] == 1
+
+
+def test_failed_removal_keeps_both_copies_and_never_copies_again():
+    box = Box(["cat:promo"], capabilities=("UIDPLUS",), fail={"uid_expunge"})
+    counts = run(box)
+    assert ("unflag", (1,), ("\\Deleted",)) in box.changes  # original stays visible
+    assert "$AIMoved" in box.flags[1]                       # not stranded: no second copy
+    assert any(k.startswith("move failed") for k in counts)
+    box.fail.clear()
+    copies = sum(c[0] == "copy" for c in box.changes)
+    run(box)
+    assert sum(c[0] == "copy" for c in box.changes) == copies
+
+
+def test_catch_up_files_stranded_mail_but_not_mail_you_moved_back():
+    stranded = {"$AISorted", "$AIPromo"}
+    box = Box(["x", "y", "z"], flags={1: stranded, 2: stranded | {"$AIMoved"},
+                                      3: {"$AISorted", "$AIImportant"}})
+    preview = run(Box(["x"], flags={1: stranded}), live=False)
+    assert preview["move"] == 1
+    counts = run(box)
+    assert counts["new"] == 0 and counts["move"] == 1
+    assert box.changes == [
+        ("create", "AI/Promo"),
+        ("flags", (1,), ("$AIMoved",)),
+        ("move", (1,), "AI/Promo"),
+    ]
+
+
+def test_catch_up_rescues_real_mail_left_in_junk():
+    box = Box(["x"], flags={1: {"$AISorted", "$AIImportant"}})
+    run(box, which="junk")
+    assert ("move", (1,), "INBOX") in box.changes
+
+
+def test_gmail_has_no_catch_up_and_no_moved_mark():
+    box = Box(["x"], flags={1: {"$AISorted", "$AIPromo"}})
+    run(box, account=GMAIL)
+    assert box.changes == []
 
 
 def test_limit_and_show():

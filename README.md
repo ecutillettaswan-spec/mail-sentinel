@@ -79,12 +79,19 @@ order: alert → tag → move. Nothing is ever deleted or marked read.
 | | iCloud | Gmail |
 |---|---|---|
 | Tag | keywords `$AISorted` + `$AI<Category>` (invisible) | labels `AI/Processed` + `AI/<Category>` |
-| Promo, junk, receipts | moved to `AI/Promo`, `AI/Junk`, `AI/Receipts` | archived (still in All Mail) |
+| Promo, junk, receipts, school | moved to `AI/Promo`, `AI/Junk`, `AI/Receipts`, `AI/School` | archived (still in All Mail) |
 | Urgent, important, suspicious | stay in the Inbox | stay in the Inbox |
 | Real mail found in Junk | moved back to the Inbox | moved back to the Inbox |
 
 If an alert can't be sent, or Claude can't classify an email, that email is left untagged
 and retried on the next run. Folders and rules: `sorting` in `config.yaml`.
+
+iCloud's server has no one-step MOVE, so a move there is the two steps MOVE stands for:
+copy the email into the folder, and once iCloud confirms the copy, remove that one email
+(UID EXPUNGE of just its UID) from where it was. If the copy fails nothing is removed and
+the next run tries again; each run first files any iCloud email that was sorted but not yet
+moved. Filed email gets the keyword `$AIMoved`, so if you move one back to the Inbox it
+stays there.
 
 ## Going live on GitHub Actions
 

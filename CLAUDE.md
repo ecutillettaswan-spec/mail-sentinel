@@ -71,6 +71,9 @@ Signals Claude should weigh (hints, not hard rules):
       "reason": "...", "one_line_summary": "..." }`
    Claude Code: choose current model IDs from Anthropic's docs; keep them in config.
 4. **Sort** — move (iCloud) or label (Gmail). Never delete. Never mark as read.
+   iCloud has no IMAP MOVE: there a move is copy, then remove only that original once the
+   copy is confirmed (UID EXPUNGE of its UID). Approved 2026-12-07; this is a move, not a
+   delete.
 5. **Alert** —
    - `urgent` → push (Pushover, normal priority: one banner with sound, never an
      emergency alarm; seeing it within ~30 minutes is enough) to my phone with account name +
