@@ -14,6 +14,11 @@ _BLOCK_TAGS = {
 }
 # Invisible characters marketing mail pads its preview text with.
 _INVISIBLE_RE = re.compile(r"[­͏​-‏⁠﻿]")
+# Signs that a sender's "plain text" version is really HTML run through a bad converter:
+# stylesheet rules and undecoded entities like &nbsp;&zwnj;.
+_CSS_RULE_RE = re.compile(r"[\w\-.#:,* ]+\{[^{}]*:[^{}]*\}")
+_ENTITY_RE = re.compile(r"&(?:#\d+|#x[0-9a-f]+|[a-z]+);", re.IGNORECASE)
+_TAG_RE = re.compile(r"<(?:/?[a-z][a-z0-9:]*\b[^<>]*|!--)>?", re.IGNORECASE)
 
 
 class _TextExtractor(HTMLParser):
@@ -73,23 +78,38 @@ def _decode(payload: bytes, charset: str | None) -> str:
         return payload.decode("utf-8", "replace")
 
 
-def body_text(raw: bytes, limit: int = 8000) -> str:
-    """Readable body: the text/plain part, else the HTML part as text. Never raises."""
+def _content(part) -> str:
     try:
-        msg = BytesParser(policy=policy.default).parsebytes(raw)
-        part = msg.get_body(preferencelist=("plain", "html"))
-    except Exception:
-        return ""
-    if part is None:
-        return ""
-    try:
-        text = part.get_content()
+        return part.get_content()
     except Exception:
         try:
             payload = part.get_payload(decode=True) or b""
         except Exception:
             return ""
-        text = _decode(payload, part.get_content_charset()) if isinstance(payload, bytes) else str(payload)
-    if part.get_content_type() == "text/html":
-        text = html_to_text(text)
-    return tidy(text)[:limit]
+        return _decode(payload, part.get_content_charset()) if isinstance(payload, bytes) else str(payload)
+
+
+def looks_broken(plain: str) -> bool:
+    """A plain-text part full of stylesheet rules, HTML entities or HTML tags."""
+    sample = plain[:5000]
+    return (len(_CSS_RULE_RE.findall(sample)) >= 3 or len(_ENTITY_RE.findall(sample)) >= 10
+            or len(_TAG_RE.findall(sample)) >= 5)
+
+
+def body_text(raw: bytes, limit: int = 8000) -> str:
+    """Readable body: the text/plain part, else the HTML part as text. Never raises.
+
+    A plain part that is really mangled HTML loses to the HTML part when there is one.
+    """
+    try:
+        msg = BytesParser(policy=policy.default).parsebytes(raw)
+        plain_part = msg.get_body(preferencelist=("plain",))
+        html_part = msg.get_body(preferencelist=("html",))
+    except Exception:
+        return ""
+    plain = _content(plain_part) if plain_part is not None else ""
+    if html_part is not None and (not plain or looks_broken(plain)):
+        return tidy(html_to_text(_content(html_part)))[:limit]
+    if len(_TAG_RE.findall(plain[:5000])) >= 5:  # HTML sent as "plain text", no HTML part
+        plain = html_to_text(plain)
+    return tidy(plain)[:limit]
