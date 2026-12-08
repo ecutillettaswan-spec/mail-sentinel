@@ -82,6 +82,15 @@ class Score:
         return self.tier_correct / self.scored if self.scored else None
 
 
+def disagrees(label: str | None, predicted: str | None) -> bool:
+    """Your label and the prediction would treat the email differently: a different
+    outcome (alert / digest / file), or a different kind of alert."""
+    if not label or not predicted or label == predicted:
+        return False
+    tiers = (TIER.get(label), TIER.get(predicted))
+    return tiers[0] != tiers[1] or "alert" in tiers
+
+
 def load_predictions(path: Path) -> dict[str, str]:
     predictions = {}
     with path.open(encoding="utf-8") as f:

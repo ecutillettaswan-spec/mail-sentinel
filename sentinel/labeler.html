@@ -65,6 +65,12 @@
   #status.bad { color: var(--bad); font-weight: 600; }
   .keys { color: var(--muted); font-size: 12px; margin-top: 14px; line-height: 1.6; }
   .hidden { display: none; }
+  header button { white-space: nowrap; }
+  header button.on { background: var(--accent); color: var(--accent-ink); }
+  .claude { margin-bottom: 12px; border-color: var(--accent); }
+  .claude p { margin: 0 0 8px; }
+  .claude .why { color: var(--muted); font-size: 13.5px; }
+  .claude button { width: 100%; text-align: center; }
 </style>
 </head>
 <body>
@@ -72,6 +78,7 @@
   <h1>Mail Sentinel · Labeling</h1>
   <div class="progress"><div id="bar"></div></div>
   <span id="count">Loading…</span>
+  <button id="review" class="hidden"></button>
 </header>
 <main>
   <section class="card" id="email">
@@ -83,6 +90,13 @@
     <div class="body" id="body"></div>
   </section>
   <aside>
+    <div class="card claude hidden" id="claude-box">
+      <h3>Claude disagreed</h3>
+      <p id="claude-verdict"></p>
+      <p class="why" id="claude-why"></p>
+      <button id="use-claude">Claude is right: use its answer <kbd>C</kbd></button>
+      <p class="why" id="claude-hint">Or pick the right category below. If your label was right, press → to move on.</p>
+    </div>
     <div class="card">
       <h3>What is this email?</h3>
       <div class="cats" id="cats"></div>
@@ -113,6 +127,7 @@
 const TOKEN = "__TOKEN__";
 const APPLE_KEYS = ["q", "w", "e", "r"];
 let items = [], cats = [], help = {}, apple = [], pos = 0;
+let compare = null, review = null;  // review: indexes of the emails being reviewed, or null
 
 const $ = (id) => document.getElementById(id);
 function el(tag, cls, text) {
@@ -144,9 +159,53 @@ function setStatus(text, bad = false) {
 }
 
 function updateProgress() {
+  if (review) {
+    const at = review.indexOf(pos);
+    $("bar").style.width = (100 * (at + 1) / review.length) + "%";
+    $("count").textContent = `Reviewing ${at + 1} of ${review.length} where Claude disagreed`;
+    return;
+  }
   const done = items.filter((it) => it.category).length;
   $("bar").style.width = items.length ? (100 * done / items.length) + "%" : "0";
   $("count").textContent = `${done} of ${items.length} labeled · email ${pos + 1}`;
+}
+
+function updateReviewButton() {
+  const button = $("review");
+  button.classList.toggle("hidden", !compare);
+  button.classList.toggle("on", !!review);
+  const n = items.filter((it) => it.disagrees).length;
+  button.textContent = review ? "Back to labeling" : `Review where Claude disagreed (${n})`;
+  $("next-unlabeled").classList.toggle("hidden", !!review);
+}
+
+async function toggleReview() {
+  if (review) {
+    review = null;
+    pos = nextUnlabeled(0) ?? 0;
+  } else {
+    // Reload so the list reflects every label saved so far.
+    items = (await api("/api/items")).items;
+    const list = items.flatMap((it, n) => (it.disagrees ? [n] : []));
+    if (!list.length) { updateReviewButton(); setStatus("Claude agrees with all your labels."); return; }
+    review = list;
+    pos = list[0];
+  }
+  setStatus("");
+  updateReviewButton();
+  render();
+}
+
+function renderClaude(it) {
+  const show = !!(review && it.claude);
+  $("claude-box").classList.toggle("hidden", !show);
+  if (!show) return;
+  const verdict = $("claude-verdict");
+  verdict.replaceChildren(
+    "You said ", el("b", "", it.category || "nothing"),
+    ". Claude said ", el("b", "", it.claude.category), ".",
+  );
+  $("claude-why").textContent = it.claude.reason;
 }
 
 function fmtDate(iso) {
@@ -199,6 +258,7 @@ function render() {
   $("apple-section").classList.toggle("hidden", !it.icloud);
   for (const b of $("apple").children) b.classList.toggle("on", b.dataset.apple === it.apple_category);
   $("notes").value = it.notes || "";
+  renderClaude(it);
   updateProgress();
 }
 
@@ -219,6 +279,13 @@ async function save(fields) {
 async function setCategory(cat) {
   if (!(await save({ category: cat }))) return;
   if (!cat) { render(); return; }
+  if (review) {
+    const at = review.indexOf(pos);
+    if (at + 1 < review.length) pos = review[at + 1];
+    else setStatus("Saved ✓ That was the last one. Click 'Back to labeling' when you're done.");
+    render();
+    return;
+  }
   const next = nextUnlabeled(pos + 1);
   if (next === null) setStatus("Everything is labeled. Nice work! You can close this tab.");
   else pos = next;
@@ -232,7 +299,12 @@ async function setApple(value) {
 }
 
 function move(delta) {
-  pos = Math.min(items.length - 1, Math.max(0, pos + delta));
+  if (review) {
+    const at = Math.min(review.length - 1, Math.max(0, review.indexOf(pos) + delta));
+    pos = review[at];
+  } else {
+    pos = Math.min(items.length - 1, Math.max(0, pos + delta));
+  }
   setStatus("");
   render();
 }
@@ -261,6 +333,13 @@ function buildButtons() {
     if (next !== null) { pos = next; render(); } else setStatus("Everything is labeled.");
   });
   $("notes").addEventListener("change", () => save({ notes: $("notes").value }));
+  $("review").addEventListener("click", () => toggleReview().catch((e) => setStatus("Couldn't load: " + e.message, true)));
+  $("use-claude").addEventListener("click", useClaude);
+}
+
+function useClaude() {
+  const it = items[pos];
+  if (review && it.claude) setCategory(it.claude.category);
 }
 
 document.addEventListener("keydown", (event) => {
@@ -274,7 +353,8 @@ document.addEventListener("keydown", (event) => {
   else if (APPLE_KEYS.includes(key) && apple[APPLE_KEYS.indexOf(key)]) setApple(apple[APPLE_KEYS.indexOf(key)]);
   else if (key === "arrowleft") move(-1);
   else if (key === "arrowright") move(1);
-  else if (key === "j") $("next-unlabeled").click();
+  else if (key === "j" && !review) $("next-unlabeled").click();
+  else if (key === "c" && review) useClaude();
   else if (key === "n") { event.preventDefault(); $("notes").focus(); }
   else if (key === "x") setCategory("");
   else return;
@@ -285,7 +365,9 @@ document.addEventListener("keydown", (event) => {
   try {
     const data = await api("/api/items");
     items = data.items; cats = data.categories; help = data.help; apple = data.apple;
+    compare = data.compare;
     buildButtons();
+    updateReviewButton();
     pos = nextUnlabeled(0) ?? 0;
     if (!items.length) { setStatus("No emails in the test set. Run: python -m sentinel eval pull", true); return; }
     render();

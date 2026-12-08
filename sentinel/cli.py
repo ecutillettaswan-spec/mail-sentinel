@@ -430,6 +430,8 @@ def main(argv: list[str] | None = None) -> int:
     label = ev_sub.add_parser("label", help="open the labeling page")
     label.add_argument("--port", type=int, default=8765)
     label.add_argument("--no-browser", action="store_true", help="don't open a browser tab")
+    label.add_argument("--compare", metavar="NAME",
+                       help="review emails where predictions-NAME.jsonl disagrees with your labels")
     ev_sub.add_parser("baseline", help="score the rules-only baseline")
     cl = ev_sub.add_parser("classify", help="run the Claude classifier on the test set (costs money)")
     cl.add_argument("--name", default="claude", help="name for the predictions/report files")
@@ -457,7 +459,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.eval_command == "label":
             from .labeler import serve
 
-            return serve(cfg, port=args.port, open_browser=not args.no_browser)
+            return serve(cfg, port=args.port, open_browser=not args.no_browser, compare=args.compare)
         if args.eval_command == "baseline":
             return cmd_eval_baseline(cfg)
         if args.eval_command == "classify":

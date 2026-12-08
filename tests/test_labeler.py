@@ -89,6 +89,63 @@ def test_save_keeps_edits_made_outside_the_page(server, tmp_path):
     assert items["icloud/inbox/7/2"]["category"] == "receipts"
 
 
+@pytest.fixture
+def compare_server(tmp_path):
+    messages = {
+        f"icloud/inbox/7/{n}": EvalMessage(
+            key=f"icloud/inbox/7/{n}", account="icloud", provider="icloud", folder="inbox",
+            sources=["recent"], received=f"2026-12-0{n}T09:00:00",
+            headers=f"From: Sender {n} <s{n}@x.example>\r\nSubject: Email {n}\r\n\r\n", body="hi",
+        )
+        for n in (1, 2, 3)
+    }
+    save_messages(messages, tmp_path)
+    rows = load_labels(tmp_path)
+    for key, cat in [("icloud/inbox/7/1", "promo"), ("icloud/inbox/7/2", "junk"), ("icloud/inbox/7/3", "urgent")]:
+        rows.setdefault(key, {"key": key})["category"] = cat
+    save_labels(rows, tmp_path)
+    guesses = [("icloud/inbox/7/1", "important"),   # file vs digest: different outcome
+               ("icloud/inbox/7/2", "promo"),       # both filed: same outcome
+               ("icloud/inbox/7/3", "suspicious")]  # both alerts, but a different alert
+    (tmp_path / "predictions-v9.jsonl").write_text(
+        "".join(json.dumps({"key": k, "category": c, "reason": f"because {c}"}) + "\n" for k, c in guesses),
+        encoding="utf-8",
+    )
+    srv = LabelServer(("127.0.0.1", 0), make_cfg(), tmp_path, compare="v9")
+    thread = threading.Thread(target=srv.serve_forever, daemon=True)
+    thread.start()
+    yield srv
+    srv.shutdown()
+    srv.server_close()
+
+
+def test_compare_flags_only_real_disagreements(compare_server):
+    data = json.loads(request(compare_server, "GET", "/api/items")[1])
+    assert data["compare"] == "v9"
+    items = {it["key"]: it for it in data["items"]}
+    assert items["icloud/inbox/7/1"]["claude"]["reason"] == "because important"
+    assert {k for k, it in items.items() if it["disagrees"]} == {"icloud/inbox/7/1", "icloud/inbox/7/3"}
+
+
+def test_compare_list_follows_new_labels(compare_server):
+    # You decide Claude was right about email 1: it drops out of the review list.
+    assert request(compare_server, "POST", "/api/label",
+                   {"key": "icloud/inbox/7/1", "category": "important"})[0] == 200
+    items = json.loads(request(compare_server, "GET", "/api/items")[1])["items"]
+    assert {it["key"] for it in items if it["disagrees"]} == {"icloud/inbox/7/3"}
+
+
+def test_without_compare_nothing_is_flagged(server):
+    data = json.loads(request(server, "GET", "/api/items")[1])
+    assert data["compare"] is None
+    assert not any(it["disagrees"] for it in data["items"]) and all(it["claude"] is None for it in data["items"])
+
+
+def test_second_copy_cannot_share_the_port(server, tmp_path):
+    with pytest.raises(OSError):
+        LabelServer(server.server_address, make_cfg(), tmp_path)
+
+
 def test_label_validation(server):
     key = "icloud/inbox/7/1"
     assert request(server, "POST", "/api/label", {"key": key, "category": "nope"})[0] == 400
