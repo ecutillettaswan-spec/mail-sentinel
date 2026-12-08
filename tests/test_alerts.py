@@ -6,11 +6,11 @@ import pytest
 from sentinel.alerts import PUSHOVER_URL, AlertError, Pushover, build_alert, pushover_from_env
 
 
-def test_urgent_is_emergency_with_retry():
+def test_urgent_is_a_normal_push_not_an_emergency():
     alert = build_alert("urgent", "iCloud", "Example State: decision ready in portal")
     assert alert.title == "URGENT · iCloud"
     form = alert.form()
-    assert form["priority"] == "2" and form["retry"] == "60" and form["expire"] == "3600"
+    assert form["priority"] == "0" and "retry" not in form and "expire" not in form
 
 
 def test_suspicious_is_normal_priority_warning():
@@ -46,7 +46,7 @@ def test_send_posts_form():
     pushover, sent = fake_pushover(200, {"status": 1, "request": "abc"})
     pushover.send(build_alert("urgent", "iCloud", "Portal update"))
     assert sent[0]["token"] == "app-token" and sent[0]["user"] == "user-key"
-    assert sent[0]["priority"] == "2" and sent[0]["message"] == "Portal update"
+    assert sent[0]["priority"] == "0" and sent[0]["message"] == "Portal update"
 
 
 def test_send_raises_on_refusal():

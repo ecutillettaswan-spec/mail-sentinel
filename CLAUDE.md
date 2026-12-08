@@ -72,7 +72,8 @@ Signals Claude should weigh (hints, not hard rules):
    Claude Code: choose current model IDs from Anthropic's docs; keep them in config.
 4. **Sort** — move (iCloud) or label (Gmail). Never delete. Never mark as read.
 5. **Alert** —
-   - `urgent` → push (Pushover, emergency priority) to my phone with account name +
+   - `urgent` → push (Pushover, normal priority: one banner with sound, never an
+     emergency alarm; seeing it within ~30 minutes is enough) to my phone with account name +
      one-line summary. Optional Twilio voice call for college decisions.
    - `suspicious` → normal push: "Possible fake: ___".
    - `important` → included in a twice-daily digest email to my main address.

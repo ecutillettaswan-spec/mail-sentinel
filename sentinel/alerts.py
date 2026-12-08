@@ -1,7 +1,8 @@
 """Phone alerts through Pushover (build step 5).
 
-- urgent: emergency priority. It repeats until you acknowledge it on the phone.
-- suspicious: normal priority, "Possible fake: ...".
+- urgent: a normal push (banner and sound, once). You wanted to see these within half an
+  hour or so, not an alarm that repeats until acknowledged.
+- suspicious: the same kind of push, "Possible fake: ...".
 Everything else gets no push (important goes in the digest).
 
 Pushover receives the account name and Claude's one-line summary, never the email itself.
@@ -17,9 +18,7 @@ import httpx
 from .safe_log import redact
 
 PUSHOVER_URL = "https://api.pushover.net/1/messages.json"
-EMERGENCY = 2         # repeats until acknowledged
-EMERGENCY_RETRY = 60  # seconds between repeats (Pushover minimum is 30)
-EMERGENCY_EXPIRE = 3600
+NORMAL = 0  # banner and sound; follows your phone's settings and Pushover quiet hours
 MAX_TITLE = 250
 MAX_MESSAGE = 1024
 
@@ -31,21 +30,18 @@ class Alert:
     priority: int
 
     def form(self) -> dict[str, str]:
-        data = {"title": self.title[:MAX_TITLE], "message": self.message[:MAX_MESSAGE],
+        return {"title": self.title[:MAX_TITLE], "message": self.message[:MAX_MESSAGE],
                 "priority": str(self.priority)}
-        if self.priority == EMERGENCY:
-            data.update(retry=str(EMERGENCY_RETRY), expire=str(EMERGENCY_EXPIRE))
-        return data
 
 
 def build_alert(category: str, account_label: str, summary: str) -> Alert | None:
     """The push for a classified email, or None if this category doesn't push."""
     summary = redact(" ".join(summary.split())) or "(no summary)"
     if category == "urgent":
-        return Alert(title=f"URGENT · {account_label}", message=summary, priority=EMERGENCY)
+        return Alert(title=f"URGENT · {account_label}", message=summary, priority=NORMAL)
     if category == "suspicious":
         return Alert(title=f"Possible fake · {account_label}", message=f"Possible fake: {summary}",
-                     priority=0)
+                     priority=NORMAL)
     return None
 
 

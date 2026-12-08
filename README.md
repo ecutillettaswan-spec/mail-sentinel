@@ -53,8 +53,10 @@ Sentinel" and copy its **API token**. Put them in `.env` as `PUSHOVER_USER_KEY` 
 .\.venv\Scripts\python -m sentinel alert-test --live
 ```
 
-Urgent alerts use Pushover's emergency priority: they repeat every minute until you
-acknowledge them. Suspicious ones are a normal push ("Possible fake: …").
+Urgent and suspicious alerts are ordinary pushes: one banner with sound, following your
+phone's notification settings and any Pushover quiet hours. Nothing repeats or needs
+acknowledging; with the 15-minute schedule you see urgent mail within about half an hour.
+Suspicious ones read "Possible fake: …".
 
 ## Use
 

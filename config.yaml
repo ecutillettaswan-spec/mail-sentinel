@@ -44,7 +44,7 @@ accounts:
     watch_for: [college_admissions, vip_personal]
 
 alerts:
-  urgent: [push_emergency]     # add "call" for college decisions if using Twilio
+  urgent: [push]               # banner + sound, once (not an emergency alarm)
   suspicious: [push]
   important: [digest]
 

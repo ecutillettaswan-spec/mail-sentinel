@@ -386,7 +386,7 @@ def cmd_alert_test(live: bool) -> int:
 
     alert = build_alert("urgent", "Test", "Mail Sentinel test alert. If you see this, alerts work.")
     if not live:
-        print("Dry run: would send one emergency test alert to your phone. Add --live to send it.")
+        print("Dry run: would send one test alert to your phone. Add --live to send it.")
         return 0
     pushover = pushover_from_env(dict(os.environ))
     if pushover is None:
@@ -397,7 +397,7 @@ def cmd_alert_test(live: bool) -> int:
     except AlertError as exc:
         print(exc)
         return 1
-    print("Sent. It repeats every minute until you acknowledge it in the Pushover app.")
+    print("Sent. It should show up on your phone in a few seconds.")
     return 0
 
 
