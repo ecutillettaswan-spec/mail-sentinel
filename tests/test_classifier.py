@@ -80,18 +80,25 @@ def test_stage_1_urgent_gets_second_look_with_fallbacks():
     assert params["output_config"]["effort"] == "high"
 
 
-def test_person_written_email_gets_second_look():
-    personal = json.dumps({**json.loads(answer("personal")), "written_by_person": True})
-    result, client = run(PROMO, haiku=[reply(personal)], opus=[reply(answer("urgent"))])
-    assert result.escalation_reasons == ["written by a person"]
-    assert result.final.category == "urgent"
+@pytest.mark.parametrize("category", ["important", "personal"])
+def test_no_second_look_when_no_alert_is_at_stake(category):
+    # Only alerts matter now; the careful model costs ~40x the fast one per email.
+    answer1 = json.dumps({**json.loads(answer(category)), "written_by_person": True})
+    result, client = run(PROMO, haiku=[reply(answer1)])
+    assert not result.escalated and len(client.calls) == 1
+    assert result.final.category == category
 
 
-def test_listed_college_always_gets_second_look():
-    result, client = run(COLLEGE, haiku=[reply(answer("promo"))], opus=[reply(answer("urgent"))])
+def test_listed_college_called_important_gets_second_look():
+    result, client = run(COLLEGE, haiku=[reply(answer("important"))], opus=[reply(answer("urgent"))])
     assert result.final.category == "urgent"
-    assert result.escalation_reasons == ["sender on applied college list"]
+    assert result.escalation_reasons == ["stage 1 said important, sender on applied college list"]
     assert result.guard is None
+
+
+def test_listed_college_marketing_stays_on_stage_1():
+    result, client = run(COLLEGE, haiku=[reply(answer("promo"))])
+    assert not result.escalated and result.final.category == "promo"
 
 
 @pytest.mark.parametrize("headers,why", [

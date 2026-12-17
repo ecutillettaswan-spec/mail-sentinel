@@ -1,11 +1,13 @@
-# Every 15 minutes: classify new mail, alert, tag and sort it.
-# OFF until you set the repository variable SENTINEL_LIVE to "true" (see README).
+# Every 15 minutes (as often as GitHub actually starts it): check new mail and push a phone
+# alert for urgent or possibly-fake mail. Nothing is sorted (config.yaml: sorting).
+# OFF unless the repository variable SENTINEL_LIVE is "true" (see README).
 # Logs are public in a public repo: the code prints counts only.
 name: Mail Sentinel
 
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    # Off the hour: GitHub drops scheduled runs most when load peaks at :00.
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
 
 concurrency:

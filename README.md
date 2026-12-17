@@ -1,24 +1,24 @@
 # Mail Sentinel
 
-Watches three inboxes (iCloud, the priority, plus personal and school Gmail), has Claude classify each new email with real
-judgment, sorts it into folders/labels, and alerts on what truly needs attention. Full
-spec: [CLAUDE.md](CLAUDE.md).
+Watches three inboxes (iCloud, the priority, plus personal and school Gmail), has Claude
+read each new email with real judgment, and sends a phone alert when something truly needs
+attention. Full spec: [CLAUDE.md](CLAUDE.md).
 
-**Status:** build steps 1–6 built: read-only connection, header pre-filter (sender
-authentication, bulk signals, applied-college/VIP matching, impersonation warnings),
-accuracy test harness (pull, label, score), two-stage Claude classifier (v3 on 320
-labeled emails: 21/21 urgent caught, 0 false urgent, 96% right category counting promo
-and junk as one, 97% right outcome), Pushover
-alerts, sorting with a dry-run default, digest email, GitHub Actions schedule (off until
-switched on). Optional next: Twilio call, `--watch` mode (step 9).
+**Status (2026-12-16): alerts only.** Live on GitHub Actions since 2026-12-07; scaled down
+on 2026-12-16 to just phone alerts for urgent mail (and "possible fake" warnings), at a
+target of about $3/month in Claude API cost. Sorting into folders/labels and the digest
+email are built but switched off (`sorting` in `config.yaml`; the digest workflow was
+removed). Accuracy (v5, 470 labeled emails): 36/36 urgent caught, 1 false alarm.
 
 ## How classification works
 
-1. **Stage 1:** Claude Haiku 5.5 (fast, cheap) reads the pre-filter's facts plus the start
-   of the email and picks a category, as strict JSON checked against a schema.
-2. **Stage 2:** Claude Opus 5.5 takes a second look with the full email when stage 1 says
-   urgent/important/suspicious, **or** the sender is an applied college, application
-   platform or VIP, **or** the pre-filter raised a warning. Its answer is final.
+1. **Stage 1:** Claude Haiku 5.5 (fast, about 0.08¢ an email) reads the pre-filter's facts
+   plus the start of the email and picks a category, as strict JSON checked against a schema.
+2. **Stage 2:** Claude Opus 5.5 (about 3¢ an email) takes a second look with the full email
+   only where an alert is at stake: stage 1 says urgent/suspicious, **or** calls mail from
+   an applied college or application platform important, **or** the pre-filter raised a
+   warning. Its answer is final. (Replaying the v5 test: second looks drop from 37% of
+   email to 12%, still 36/36 urgent caught.)
 3. **Guard (code):** an "urgent" email whose sender fails authentication, or whose From
    name claims someone the address isn't, becomes `suspicious`. A fake can't page you.
 
@@ -76,6 +76,10 @@ Suspicious ones read "Possible fake: …".
 Only new mail (received on/after `process_since`, not yet tagged) is touched, in this
 order: alert → tag → move. Nothing is ever deleted or marked read.
 
+**Right now (alerts-only):** each checked email only gets the processed marker (`$AISorted`
+on iCloud, invisible; the `AI/Processed` label on Gmail) so it's never checked, or paid
+for, twice. Nothing moves. The table below is what happens with sorting switched on.
+
 | | iCloud | Gmail |
 |---|---|---|
 | Tag | keywords `$AISorted` + `$AI<Category>` (invisible) | labels `AI/Processed` + `AI/<Category>` |
@@ -95,16 +99,20 @@ stays there.
 
 ## Going live on GitHub Actions
 
-Four workflows live in `.github/workflows/`:
+Three workflows live in `.github/workflows/`:
 
 | Workflow | When | What |
 |---|---|---|
-| Mail Sentinel | every 15 min | `run --live` |
-| Digest | 07:30 and 17:30 Chicago time | `digest --live --if-due` |
+| Mail Sentinel | every 15 min, in theory | `run --live` |
 | Keep alive | 1st of each month | tiny commit so GitHub keeps the schedule on |
 | Tests | every push | `pytest` (no secrets) |
 
-The first three are **off** until you flip a switch. To go live:
+GitHub starts scheduled jobs late or not at all when it's busy: from 2026-12-07 to 12-16
+the "every 15 min" job actually ran about twice a day, so an alert can arrive hours after
+the email. (A free outside timer calling `workflow_dispatch` every 15 minutes would fix
+that; not set up.)
+
+The first two are **off** until you flip a switch. To go live:
 
 1. Set `process_since` in `config.yaml` to today, so only mail from now on is handled.
 2. Copy your secrets to GitHub (prints names only, never values):

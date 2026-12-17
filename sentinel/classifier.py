@@ -1,9 +1,10 @@
 """Two-stage email classifier.
 
 Stage 1: the fast model classifies every email from the facts plus the start of the body.
-Stage 2: the careful model takes a second look with the full body when stage 1 says
-urgent/important/suspicious or thinks a person wrote it, or the sender is on your lists,
-or the pre-filter warned.
+Stage 2: the careful model takes a second look with the full body only where an alert is
+at stake: stage 1 says urgent or suspicious, or calls mail from a college/platform on your
+lists merely important, or the pre-filter warned. (Since 2026-12-16 only alerts matter, and
+the careful model is ~40x the cost per email, so it no longer double-checks important mail.)
 Its answer is final. Then a hard guard: anything urgent whose sender doesn't check out
 becomes suspicious (CLAUDE.md: a fake college or boss is NEVER urgent).
 """
@@ -23,7 +24,7 @@ from .config import Config
 from .prefilter import EmailFacts
 from .prompt import OUTPUT_SCHEMA, build_system_prompt, build_user_message
 
-ESCALATE = {"urgent", "important", "suspicious"}
+ESCALATE = {"urgent", "suspicious"}  # stage-1 answers that would push an alert
 BODY_CHARS = {1: 3000, 2: 8000}
 MAX_TOKENS = {1: 4000, 2: 12000}  # room for adaptive thinking plus the JSON answer
 # Models that accept the server-side refusal fallback. Haiku doesn't.
@@ -109,10 +110,10 @@ def escalation_reasons(stage1: Classification | None, facts: EmailFacts) -> list
         reasons.append("stage 1 failed")
     elif stage1.category in ESCALATE:
         reasons.append(f"stage 1 said {stage1.category}")
-    elif stage1.written_by_person:
-        reasons.append("written by a person")  # rare, and where real requests hide
-    if facts.sender_match:
-        reasons.append(f"sender on {facts.sender_match.kind.replace('_', ' ')} list")
+    elif stage1.category == "important" and facts.sender_match:
+        # Where stage 1's one miss in testing was: a college's portal login called important.
+        reasons.append(f"stage 1 said important, sender on "
+                       f"{facts.sender_match.kind.replace('_', ' ')} list")
     if facts.warnings:
         reasons.append("pre-filter warning")
     return reasons

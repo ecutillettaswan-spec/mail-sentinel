@@ -161,7 +161,7 @@ def process_folder(
                 continue
             counts["alert"] += 1
 
-        mark_processed(client, account.provider, [uid], category)
+        mark_processed(client, account.provider, [uid], category, cfg.sorting.tag_categories)
         if action.move_to:
             _move(client, account, uid, action.move_to, counts)
     return counts

@@ -169,12 +169,16 @@ def category_keyword(category: str) -> str:
     return f"$AI{category.title()}"
 
 
-def mark_processed(client: IMAPClient, provider: str, uids: list[int], category: str) -> None:
-    """Tag so the message is never processed twice, and record its category."""
+def mark_processed(
+    client: IMAPClient, provider: str, uids: list[int], category: str, tag_category: bool = True
+) -> None:
+    """Tag so the message is never processed twice, and (optionally) record its category."""
     if provider == "gmail":
-        client.add_gmail_labels(uids, [PROCESSED_LABEL, gmail_label(category)], silent=True)
+        labels = [PROCESSED_LABEL] + ([gmail_label(category)] if tag_category else [])
+        client.add_gmail_labels(uids, labels, silent=True)
     else:
-        client.add_flags(uids, [PROCESSED_KEYWORD, category_keyword(category)], silent=True)
+        flags = [PROCESSED_KEYWORD] + ([category_keyword(category)] if tag_category else [])
+        client.add_flags(uids, flags, silent=True)
 
 
 def folder_delimiter(client: IMAPClient) -> str:

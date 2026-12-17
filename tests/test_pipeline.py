@@ -7,6 +7,7 @@ from helpers import email, make_cfg
 
 from sentinel.alerts import AlertError
 from sentinel.classifier import Classification, ClassificationError, Result
+from sentinel.config import Sorting
 from sentinel.pipeline import ARCHIVE, INBOX, Action, decide_action, process_folder
 
 CFG = make_cfg()
@@ -285,6 +286,23 @@ def test_gmail_has_no_catch_up_and_no_moved_mark():
     box = Box(["x"], flags={1: {"$AISorted", "$AIPromo"}})
     run(box, account=GMAIL)
     assert box.changes == []
+
+
+@pytest.mark.parametrize("account,marker", [
+    (ICLOUD, ("flags", ("$AISorted",))),
+    (GMAIL, ("labels", ("AI/Processed",))),
+])
+def test_alerts_only_mode_marks_processed_and_nothing_else(account, marker):
+    cfg = CFG.model_copy(update={"sorting": Sorting(tag_categories=False)})
+    box, pushover = Box(["cat:urgent", "cat:promo", "cat:junk"]), StubPushover()
+    process_folder(box, account, "me@icloud.com", "inbox", "INBOX", cfg, StubClassifier(),
+                   True, pushover)
+    kind, values = marker
+    assert box.changes == [(kind, (n,), values) for n in (1, 2, 3)]  # no moves, no category tags
+    assert [a.title.split(" · ")[0] for a in pushover.sent] == ["URGENT"]
+    junk = Box(["cat:important"])
+    process_folder(junk, account, "me@icloud.com", "junk", "INBOX", cfg, StubClassifier(), True, pushover)
+    assert junk.changes == [(kind, (1,), values)]  # nothing rescued out of Junk either
 
 
 def test_limit_and_show():

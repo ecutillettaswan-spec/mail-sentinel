@@ -94,6 +94,7 @@ class Sorting(BaseModel):
     icloud_folders: dict[str, str] = {}
     gmail_archive: list[str] = []
     rescue_from_junk: list[str] = []
+    tag_categories: bool = True  # also mark the category ($AIPromo / AI/Promo), not just "processed"
 
 
 class Digest(BaseModel):

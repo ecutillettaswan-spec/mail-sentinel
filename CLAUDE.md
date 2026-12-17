@@ -1,5 +1,11 @@
 # Mail Sentinel — AI email triage + urgent alerts (3 inboxes)
 
+> **Current scope (2026-12-16, my decision): urgent alerts only.** Keep classifying new
+> mail and pushing phone alerts for `urgent` (and `suspicious`). Sorting, labels and the
+> digest are switched off. Claude API cost target: about $3/month, so the careful model
+> only double-checks mail where an alert is at stake. The full spec below is the original
+> plan; the parts about sorting and the digest are on hold.
+
 ## Goal
 A scheduled service that watches **three inboxes** (1 iCloud, 2 Gmail), uses Claude to
 classify every new email with real judgment (not keyword matching), sorts it into
